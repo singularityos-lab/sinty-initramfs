@@ -3,7 +3,7 @@ module github.com/singularityos-lab/sinty-initramfs
 go 1.26
 
 require (
-	github.com/mirkobrombin/atomloops v0.2.10-0.20261129173059-34f3cb9fe382
+	github.com/mirkobrombin/atomloops v0.2.10-0.20261130074204-c45e2b6bcc96
 	golang.org/x/image v0.45.0
 )
 
