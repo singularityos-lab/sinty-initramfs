@@ -353,3 +353,80 @@ fn RunWithInput(program String, arguments [String], input String) Ran {
     const result = $running.wait()
     Ran { ExitCode = result.exitCode Output = text.Copy(result.output) }
 }
+
+task drainBytes($reader own process.Reader) own bytes.Bytes {
+    var builder = builderOf(1048576)
+    var source = reader
+    while true {
+        const reading = spawn process.Read($source, 65536)
+        const outcome = $reading.wait()
+        const process.ReadOutcome { Reader Value } = outcome
+        const chunk = Value else {
+            return finished(&builder)
+        }
+        match chunk {
+            None: {
+                return finished(&builder)
+            }
+            Some(data): {
+                // Output past the limit of the builder is left out.
+                discard builder.Write(data)
+            }
+        }
+        source = Reader
+    }
+    finished(&builder)
+}
+
+// What a program left on each of its streams.
+struct Captured {
+    // Holds the exit status, or -1 when the program could not be started.
+    ExitCode i32
+    // Holds standard output as the bytes the program wrote, up to 1 MiB.
+    Stdout own bytes.Bytes
+    // Holds standard error as text.
+    Stderr String
+}
+
+task collect($command own process.Command, $input String) Captured {
+    const starting = spawn process.Start($command)
+    const started = $starting.wait()
+    const child = started else {
+        return Captured { ExitCode = -1 Stdout = bytes.FromText("") Stderr = "" }
+    }
+    const process.Child { Stdin Stdout Stderr Controller Waiter } = child
+    const answering = spawn process.Write($Stdin, bytes.FromText(input))
+    const answered = $answering.wait()
+    const process.WriteOutcome { Writer Value } = answered
+    discard Value
+    var stream = Writer
+    discard stream.Close()
+    const reading = spawn drainBytes($Stdout)
+    const complaining = spawn drain($Stderr)
+    const output = $reading.wait()
+    const errors = $complaining.wait()
+    const waiting = spawn process.Wait($Waiter)
+    const ended = $waiting.wait()
+    discard Controller
+    const code = ended else {
+        return Captured { ExitCode = -1 Stdout = output Stderr = errors }
+    }
+    Captured { ExitCode = code Stdout = output Stderr = errors }
+}
+
+// Runs a program with a text on its standard input and returns its two
+// output streams apart, standard output as bytes.
+fn Capture(program String, arguments [String], input String) Captured {
+    const opened = process.Open(program, process.DefaultOptions()) else {
+        return Captured { ExitCode = -1 Stdout = bytes.FromText("") Stderr = "" }
+    }
+    var command = opened
+    for argument in arguments {
+        command.AddArgument(argument) else {
+            return Captured { ExitCode = -1 Stdout = bytes.FromText("") Stderr = "" }
+        }
+    }
+    const running = spawn collect($command, text.Copy(input))
+    const result = $running.wait()
+    result
+}
