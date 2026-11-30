@@ -279,18 +279,26 @@ task drain($reader own process.Reader) String {
 // out of the partition. Reading an empty input there aborts the repair
 // halfway.
 task answerNo($command own process.Command) ranProgram {
+    const feeding = spawn feed($command, "n\n")
+    const fed = $feeding.wait()
+    fed
+}
+
+// Runs a program, writes a text to its standard input, closes it, and
+// returns the exit status with standard output followed by standard error.
+task feed($command own process.Command, $input String) ranProgram {
     const starting = spawn process.Start($command)
     const started = $starting.wait()
     const child = started else {
         return ranProgram { exitCode = -1 output = "cannot start the program" }
     }
     const process.Child { Stdin Stdout Stderr Controller Waiter } = child
-    const answering = spawn process.Write($Stdin, bytes.FromText("n\n"))
+    const answering = spawn process.Write($Stdin, bytes.FromText(input))
     const answered = $answering.wait()
     const process.WriteOutcome { Writer Value } = answered
     discard Value
-    var input = Writer
-    discard input.Close()
+    var stream = Writer
+    discard stream.Close()
     const reading = spawn drain($Stdout)
     const complaining = spawn drain($Stderr)
     const output = $reading.wait()
@@ -320,4 +328,28 @@ struct SystemRunner implements Runner {
         const result = $running.wait()
         result
     }
+}
+
+// How a program ended and what it printed.
+struct Ran {
+    // Holds the exit status, or -1 when the program could not be started.
+    ExitCode i32
+    // Holds standard output followed by standard error.
+    Output String
+}
+
+// Runs a program with a text on its standard input and waits for it.
+fn RunWithInput(program String, arguments [String], input String) Ran {
+    const opened = process.Open(program, process.DefaultOptions()) else {
+        return Ran { ExitCode = -1 Output = "" }
+    }
+    var command = opened
+    for argument in arguments {
+        command.AddArgument(argument) else {
+            return Ran { ExitCode = -1 Output = "" }
+        }
+    }
+    const running = spawn feed($command, text.Copy(input))
+    const result = $running.wait()
+    Ran { ExitCode = result.exitCode Output = text.Copy(result.output) }
 }
