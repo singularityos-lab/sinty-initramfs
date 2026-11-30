@@ -1,0 +1,142 @@
+package bootkit
+
+import std.text
+
+struct nameNode {
+    value String
+    next Option<own nameNode>
+}
+
+fn nameAppended($node Option<own nameNode>, $value String) Option<own nameNode> {
+    match node {
+        None: .Some(own nameNode { value = value next = .None })
+        Some(found): {
+            const nameNode { value as kept next } = found
+            .Some(own nameNode { value = kept next = nameAppended($next, $value) })
+        }
+    }
+}
+
+fn nameAt(node Option<own nameNode>, index i32) String {
+    match node {
+        None: ""
+        Some(found): {
+            if index == 0 return text.Copy(found.value)
+            nameAt(found.next, index - 1)
+        }
+    }
+}
+
+// An ordered list of names, such as device paths.
+struct Names {
+    head Option<own nameNode>
+    count i32
+
+    // Counts the names.
+    fn Len(self) i32 {
+        self.count
+    }
+
+    // Returns a copy of the name at index, or nothing past the end.
+    fn At(self, index i32) String {
+        nameAt(self.head, index)
+    }
+
+    // Adds a name at the end.
+    fn Append(&self, $value String) void {
+        const previous = replace self.head with .None
+        self.head = nameAppended($previous, $value)
+        self.count += 1
+    }
+
+    // Reports whether the list holds value.
+    fn Contains(self, value String) bool {
+        var index = 0
+        while index < self.count {
+            if self.At(index) == value return true
+            index += 1
+        }
+        false
+    }
+}
+
+methods Names {
+    // Returns the position of value, or -1 when it is absent.
+    fn Find(self, value String) i32 {
+        var index = 0
+        while index < self.count {
+            if self.At(index) == value return index
+            index += 1
+        }
+        - 1
+    }
+
+    // Returns the names in byte order.
+    fn Sorted(self) Names {
+        var out = NoNames()
+        var previous = ""
+        var taken = 0
+        while taken < self.count {
+            var best = ""
+            var found = false
+            var index = 0
+            while index < self.count {
+                const name = self.At(index)
+                const after = taken == 0 || text.Compare(name, previous) > 0
+                if after && (!found || text.Compare(name, best) < 0) {
+                    best = name
+                    found = true
+                }
+                index += 1
+            }
+            if !found return out
+            var copies = 0
+            index = 0
+            while index < self.count {
+                if self.At(index) == best {
+                    copies += 1
+                }
+                index += 1
+            }
+            while copies > 0 {
+                out.Append(text.Copy(best))
+                copies -= 1
+                taken += 1
+            }
+            previous = best
+        }
+        out
+    }
+
+    // Returns the list without the name at a position.
+    fn WithoutAt(self, position i32) Names {
+        var out = NoNames()
+        var index = 0
+        while index < self.count {
+            if index != position {
+                out.Append(self.At(index))
+            }
+            index += 1
+        }
+        out
+    }
+
+    // Returns the list without every occurrence of value.
+    fn Without(self, value String) Names {
+        var out = NoNames()
+        var index = 0
+        while index < self.count {
+            const name = self.At(index)
+            if name != value {
+                out.Append($name)
+            }
+            index += 1
+        }
+        out
+    }
+}
+
+// Creates an empty list of names.
+fn NoNames() Names {
+    Names { head = .None count = 0 }
+}

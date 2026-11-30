@@ -1,0 +1,693 @@
+package sinty.initramfs
+
+import bootkit
+import linux
+import std.format
+import std.fs
+import std.text
+import std.time
+
+fn sintykey() String {
+    "/usr/bin/sintykey"
+}
+
+fn rescueShell() String {
+    "/bin/sh"
+}
+
+fn oobeDone() String {
+    bootkit.NewRoot() + "/var/lib/sinty/.oobe-done"
+}
+
+fn oobeConfig() String {
+    bootkit.NewRoot() + "/usr/share/sinty/greetd-oobe.toml"
+}
+
+fn greetdConfig() String {
+    bootkit.NewRoot() + "/etc/greetd/config.toml"
+}
+
+// What the boot knows while it runs.
+struct state {
+    cmdline bootkit.Cmdline
+    hash String
+    unlocked bool
+    media bootkit.Media
+    root Option<bootkit.Root>
+    repair String
+}
+
+// Builds the argument vector of init. `sinit.debug` is passed on as a flag;
+// reached as /usr/lib/sinit/sinit rather than as init, sinit needs the init
+// subcommand before the flag.
+fn initVector(init String, debug bool) String {
+    if !debug return init + "\0"
+    if text.EndsWith(init, "/init") return init + "\0--debug\0"
+    init + "\0init\0--debug\0"
+}
+
+// Reports whether a boot-state file arms a trial of the next slot.
+fn trialPending(bootState String) bool {
+    var next = false
+    var trial = false
+    var position u64 = 0
+    const size = text.ByteLen(bootState)
+    while position < size {
+        var end = position
+        while end < size && bootkit.ByteAt(bootState, end) != 10 {
+            end += 1
+        }
+        const line = bootkit.Trim(bootkit.Slice(bootState, position, end))
+        if line == "target=next" {
+            next = true
+        }
+        if line == "trial=1" {
+            trial = true
+        }
+        position = end + 1
+    }
+    next && trial
+}
+
+fn quietFlags() u64 {
+    linux.NoSetUser() | linux.NoDevices() | linux.NoExecute()
+}
+
+fn mountsVfat(device String, directory String) bool {
+    const mounted = bootkit.MountAt(device, directory, "vfat", quietFlags(), "")
+    match mounted {
+        Ok: true
+        Err(reason): false
+    }
+}
+
+// Spends the remaining attempts of a pending update trial, so the loader
+// starts the previous system on the next boot.
+fn spendTrial() bool {
+    const directory = "/run/esp-trial"
+    const parts = bootkit.ListPartitions()
+    var index = 0
+    while index < parts.Len() {
+        const candidate = parts.At(index)
+        index += 1
+        if !mountsVfat(candidate.Device, directory) continue
+        const path = directory + "/EFI/atom/boot-state"
+        const content = fs.ReadTextSync(path, 4096) else {
+            bootkit.Unmount(directory)
+            continue
+        }
+        var spent = false
+        if trialPending(content) {
+            spent = bootkit.WritesText(path, "target=next\ntrial=1\nattempts=0\n")
+        }
+        linux.Sync()
+        bootkit.Unmount(directory)
+        return spent
+    }
+    false
+}
+
+fn armRecovery(atom String, diagnosis bootkit.Diagnosis) bool {
+    const image = bootkit.PathExists(atom + "/kernelcache-recovery.efi")
+    const signature = bootkit.PathExists(atom + "/kernelcache-recovery.efi.sig")
+    if !image || !signature return false
+    discard fs.CreateDirectory(atom + "/state")
+    const reason = diagnosis.Code + ": " + diagnosis.Cause + "\n"
+    discard fs.WriteTextAtomic(atom + "/state/recovery-reason", reason, 4096)
+    const temporary = atom + "/.boot-state.recovery"
+    if !bootkit.WritesText(temporary, "target=recovery\ntrial=0\nattempts=0\n") return false
+    linux.Sync()
+    const renamed = fs.Replace(temporary, atom + "/boot-state")
+    match renamed {
+        Ok: true
+        Err(error): false
+    }
+}
+
+// Asks the loader to start Sinty Recovery on the next boot, when a signed
+// recovery image is on the ESP.
+fn requestRecovery(diagnosis bootkit.Diagnosis) bool {
+    const directory = "/run/esp-recovery"
+    const parts = bootkit.ListPartitions()
+    var index = 0
+    while index < parts.Len() {
+        const candidate = parts.At(index)
+        index += 1
+        if !mountsVfat(candidate.Device, directory) continue
+        const armed = armRecovery(directory + "/EFI/atom", diagnosis)
+        linux.Sync()
+        bootkit.Unmount(directory)
+        if armed return true
+    }
+    false
+}
+
+// Saves a report next to the boot images, under EFI/atom/state.
+fn saveToESP(name String, content String) bool {
+    const directory = "/run/esp-diag"
+    const parts = bootkit.ListPartitions()
+    var index = 0
+    while index < parts.Len() {
+        const candidate = parts.At(index)
+        index += 1
+        if !mountsVfat(candidate.Device, directory) continue
+        if !bootkit.PathExists(directory + "/EFI/atom") {
+            bootkit.Unmount(directory)
+            continue
+        }
+        discard fs.CreateDirectory(directory + "/EFI/atom/state")
+        const saved = bootkit.WritesText(directory + "/EFI/atom/state/" + name, content)
+        linux.Sync()
+        bootkit.Unmount(directory)
+        if saved return true
+    }
+    false
+}
+
+fn dataFault(code String) bool {
+    code == "B02" || code == "B03" || code == "B04" || code == "B05"
+}
+
+fn lastLines(value String, wanted u64) String {
+    const size = text.ByteLen(value)
+    var end = size
+    while end > 0 && bootkit.ByteAt(value, end - 1) == 10 {
+        end -= 1
+    }
+    var start = end
+    var seen u64 = 0
+    while start > 0 {
+        if bootkit.ByteAt(value, start - 1) == 10 {
+            seen += 1
+            if seen == wanted return bootkit.Slice(value, start, end)
+        }
+        start -= 1
+    }
+    bootkit.Slice(value, 0, end)
+}
+
+fn kernelLogTail(lines u64) String {
+    lastLines(linux.KernelLog(131072), lines)
+}
+
+fn spaced(names bootkit.Names) String {
+    var out = "["
+    var index = 0
+    while index < names.Len() {
+        if index > 0 {
+            out += " "
+        }
+        out += names.At(index)
+        index += 1
+    }
+    out + "]"
+}
+
+fn modifiedText(path String) String {
+    const seconds = fs.Modified(path) else {
+        return "unknown"
+    }
+    const stamp = time.FromUnix(seconds).FormatUtc() else {
+        return "unknown"
+    }
+    stamp
+}
+
+fn sizeText(path String) String {
+    const status = linux.Status(path) else error {
+        return "stat=" + linux.Describe(error)
+    }
+    "size=" + format.U64(status.Size) + " mtime=" + modifiedText(path)
+}
+
+fn rootText(hash String, wanted String) String {
+    const found = bootkit.VerityRootHash(hash) else reason {
+        return "bytes=" + format.U64(bootkit.DevBytes(hash)) + " error=" + reason
+    }
+    "bytes=" + format.U64(bootkit.DevBytes(hash)) + " root=" + found.Hash + " blocks=" +
+        format.U64(found.Superblock.DataBlocks) + " match=" +
+        format.Bool(bootkit.EqualFold(found.Hash, wanted))
+}
+
+fn pairText(data String, hash String, wanted String) String {
+    discard bootkit.CloseMapping("vdiag")
+    const opened = bootkit.OpenVerity("vdiag", data, hash, wanted) else reason {
+        return "pair " + data + "+" + hash + " open=" + reason + "\n"
+    }
+    const line = "pair " + data + "+" + hash + " open=ok erofs=" +
+        format.Bool(bootkit.HasEROFS(opened)) + "\n"
+    discard bootkit.CloseMapping("vdiag")
+    line
+}
+
+methods state {
+    fn slotFiles(self, suffix String) bootkit.Names {
+        var ops = bootkit.NewSystemOps()
+        ops.Files("/sysdata/boot/rootfs", "rootfs-", suffix)
+    }
+
+    fn hashMatches(self) bool {
+        var index = 0
+        while index < self.media.SlotHashes.Len() {
+            const found = bootkit.VerityRootHash(self.media.SlotHashes.At(index))
+            match found {
+                Ok(root): {
+                    if bootkit.EqualFold(root.Hash, self.hash) return true
+                }
+                Err(reason): {}
+            }
+            index += 1
+        }
+        false
+    }
+
+    fn diagnose(self) bootkit.Diagnosis {
+        bootkit.Diagnose(bootkit.Facts {
+            Partitions = bootkit.ListPartitions()
+            Media = copyMedia(self.media)
+            SlotFiles = self.slotFiles(".erofs").Len()
+            HashFiles = self.slotFiles(".hash").Len()
+            HashMatch = self.hashMatches()
+            KernelLog = kernelLogTail(4000)
+            Disks = bootkit.DisksHealth()
+        })
+    }
+
+    // Describes every slot file, loop device and data and hash pair.
+    fn slotReport(self, withMounts bool) String {
+        var out = "slot_files:\n"
+        const files = bootkit.ChildNames("/sysdata/boot/rootfs").Sorted()
+        var index = 0
+        while index < files.Len() {
+            const path = "/sysdata/boot/rootfs/" + files.At(index)
+            out += "  " + path + " " + sizeText(path) + "\n"
+            index += 1
+        }
+        index = 0
+        while index < self.media.SlotDatas.Len() {
+            const data = self.media.SlotDatas.At(index)
+            out += "data " + data + " bytes=" + format.U64(bootkit.DevBytes(data)) + " erofs=" +
+                format.Bool(bootkit.HasEROFS(data)) + "\n"
+            index += 1
+        }
+        index = 0
+        while index < self.media.SlotHashes.Len() {
+            const hash = self.media.SlotHashes.At(index)
+            out += "hash " + hash + " " + rootText(hash, self.hash) + "\n"
+            index += 1
+        }
+        out += self.pairReport()
+        if withMounts {
+            out += "mounts:\n" + bootkit.MountTable()
+        }
+        out
+    }
+
+    fn pairReport(self) String {
+        var out = ""
+        var dataIndex = 0
+        while dataIndex < self.media.SlotDatas.Len() {
+            var hashIndex = 0
+            while hashIndex < self.media.SlotHashes.Len() {
+                out += pairText(
+                    self.media.SlotDatas.At(dataIndex),
+                    self.media.SlotHashes.At(hashIndex),
+                    self.hash
+                )
+                hashIndex += 1
+            }
+            dataIndex += 1
+        }
+        out
+    }
+
+    fn report(self, diagnosis bootkit.Diagnosis, reason String) String {
+        var out = "SINTYRESCUE_BEGIN\n" + diagnosis.Describe() + "reason: " + reason + "\n"
+        out += "cmdline: " + bootkit.Trim(self.cmdline.Text()) + "\n"
+        out += "roothash=" + self.hash + "\n"
+        out += "data=" + self.media.DataDev + " slots=" + spaced(self.media.SlotDatas) +
+            " hashes=" + spaced(self.media.SlotHashes) + " optical=" + self.media.ISODev + "\n"
+        out += rootLine(self.root)
+        out += "block: " + deviceList() + "\n" + healthLines()
+        out += self.slotReport(true) + self.repair
+        out + "dmesg_tail:\n" + kernelLogTail(60) + "\nSINTYRESCUE_END\n"
+    }
+
+    // Saves a rescue report, hands over to recovery or to the previous
+    // system when that can help, and otherwise stops the boot.
+    fn rescue(self, reason String) never {
+        const diagnosis = self.diagnose()
+        bootkit.MountEFIVariables()
+        bootkit.LogDiagnosis(bootkit.EFIVariables(), diagnosis)
+        const content = self.report(diagnosis, reason)
+        const saved = bootkit.SaveDiagnostics("SINTYLOGS", "SINTYRESCUE.txt", content)
+        const savedESP = saveToESP("SINTYRESCUE.txt", content)
+        const dataBroken = !diagnosis.RollbackHelps && dataFault(diagnosis.Code)
+        if dataBroken && requestRecovery(diagnosis) {
+            restartInto("Sinty OS could not start: " + diagnosis.Cause + ".")
+        }
+        if diagnosis.RollbackHelps && spendTrial() {
+            announce("The update could not start. Restarting into the previous system...")
+            restart()
+        }
+        if !self.unlocked && requestRecovery(diagnosis) {
+            restartInto("Sinty OS could not start: " + diagnosis.Cause + ".")
+        }
+        var where = "Diagnostics could not be saved."
+        if savedESP {
+            where = "Diagnostics saved to the ESP as EFI/atom/state/SINTYRESCUE.txt."
+        }
+        if saved {
+            where = "Diagnostics saved to SINTYLOGS."
+        }
+        console(
+            "\n" + self.slotReport(false) + "\nSinty OS could not boot (" + diagnosis.Code +
+            "): " + diagnosis.Cause + "\nWhat to do: " + diagnosis.Action + "\n" + where + "\n"
+        )
+        bootkit.Rescue(reason, self.unlocked, rescueShell())
+    }
+}
+
+fn copyMedia(media bootkit.Media) bootkit.Media {
+    bootkit.Media {
+        DataDev = text.Copy(media.DataDev)
+        SlotDatas = bootkit.CopyNames(media.SlotDatas)
+        SlotHashes = bootkit.CopyNames(media.SlotHashes)
+        ISODev = text.Copy(media.ISODev)
+        ISOData = text.Copy(media.ISOData)
+        ISOHash = text.Copy(media.ISOHash)
+        UnmountableDevices = bootkit.CopyNames(media.UnmountableDevices)
+        UnmountableKinds = bootkit.CopyNames(media.UnmountableKinds)
+        Empty = bootkit.CopyNames(media.Empty)
+        BootWaits = media.BootWaits
+        GuardSeen = media.GuardSeen
+        GuardStable = media.GuardStable
+        Grown = media.Grown
+        AnchorVersion = text.Copy(media.AnchorVersion)
+        AnchorHash = text.Copy(media.AnchorHash)
+        AnchorTrial = media.AnchorTrial
+    }
+}
+
+fn rootLine(root Option<bootkit.Root>) String {
+    match root {
+        None: ""
+        Some(found): {
+            "root=" + found.Source + " data=" + found.Data + " hash=" + found.Hash + "\n"
+        }
+    }
+}
+
+fn deviceList() String {
+    const parts = bootkit.ListPartitions()
+    var out = ""
+    var index = 0
+    while index < parts.Len() {
+        if index > 0 {
+            out += " "
+        }
+        out += parts.At(index).Device
+        index += 1
+    }
+    out
+}
+
+fn healthLines() String {
+    const disks = bootkit.DisksHealth()
+    var out = ""
+    var index = 0
+    while index < disks.Len() {
+        out += "disk: " + disks.At(index).Describe() + "\n"
+        index += 1
+    }
+    out
+}
+
+// Writes a message for the person in front of the machine.
+fn console(message String) void {
+    discard fs.WriteTextAtomic("/dev/tty0", message, 1048576)
+}
+
+// Logs a message and shows it on the console.
+fn announce(message String) void {
+    bootkit.Logf(message)
+    console(message + "\n")
+}
+
+fn restart() never {
+    linux.Pause(4000)
+    discard linux.Restart()
+    bootkit.Halt()
+}
+
+fn restartInto(message String) never {
+    announce(message)
+    announce("Starting Sinty Recovery...")
+    restart()
+}
+
+methods state {
+    // Checks every F2FS partition the kernel refused to mount and repairs
+    // the ones whose damage is accounting only. Reports whether one was
+    // repaired, so the root can be looked for again; anything that could
+    // remove files is left to the user in recovery.
+    fn repairData(&self) bool {
+        if !bootkit.PathExists(bootkit.F2FSChecker()) {
+            bootkit.Logf(
+                "no " + bootkit.F2FSChecker() + " in the initramfs, data partition not checked"
+            )
+            return false
+        }
+        var report = ""
+        var fixed = false
+        var runner = bootkit.SystemRunner {}
+        var index = 0
+        while index < self.media.UnmountableDevices.Len() {
+            const device = self.media.UnmountableDevices.At(index)
+            const kind = self.media.UnmountableKinds.At(index)
+            index += 1
+            if kind != "f2fs" continue
+            bootkit.Logf("checking " + device)
+            announce("Checking the data partition...")
+            const repair = bootkit.RepairF2FS(device, &runner)
+            bootkit.MountEFIVariables()
+            bootkit.LogDataRepair(bootkit.EFIVariables(), repair)
+            report += repair.Report("SINTYREPAIR")
+            announce(repairMessage(repair))
+            if repair.Fixed {
+                fixed = true
+            }
+        }
+        report += healthLines()
+        discard saveToESP("SINTYREPAIR.txt", report)
+        self.repair = report
+        fixed
+    }
+
+    // Puts the first-boot login setup back while the setup has not
+    // completed. A destructive bootloader unlock removes every account and
+    // the writable /etc; without this the live-media login configuration
+    // would start the installer and leave the wiped device without an
+    // account.
+    fn restoreFirstBoot(self) void {
+        if bootkit.PathExists(oobeDone()) return
+        const setup = fs.ReadTextSync(oobeConfig(), 1048576) else {
+            self.rescue("cannot restore first-boot login setup")
+        }
+        discard fs.CreateDirectory(bootkit.NewRoot() + "/etc/greetd")
+        if !bootkit.WritesText(greetdConfig(), setup) {
+            self.rescue("cannot restore first-boot login setup")
+        }
+        bootkit.Logf("first boot: OOBE login setup restored")
+    }
+}
+
+fn repairMessage(repair bootkit.Repair) String {
+    if repair.Fixed return "The data partition was repaired. Starting Sinty OS."
+    match repair.Verdict {
+        Accounting: "The data partition could not be repaired."
+        NeedsUser: {
+            "The data partition needs a repair that could remove files. Nothing was changed."
+        }
+        Unrepairable: {
+            "The data partition has no valid file system records left. It cannot be repaired."
+        }
+        Clean: "The check found no damage on the data partition."
+    }
+}
+
+fn bootConfig(cmdline bootkit.Cmdline, hash String, unlocked bool) bootkit.Config {
+    var config = bootkit.Config {
+        RootHash = text.Copy(hash)
+        Live = cmdline.Has("sing.live")
+        Portable = cmdline.Has("sing.portable")
+        PortableRoot = "sing-portable-root"
+        PortableHash = "sing-portable-hash"
+        Unlocked = unlocked
+        DataMount = ""
+        ISOMount = ""
+        DataPart = cmdline.Value("sing.datapart")
+        Anchor = false
+        Attempts = 0
+        Interval = 0
+    }
+    if config.DataPart != "" {
+        config.Attempts = 300
+    }
+    config
+}
+
+fn copyConfig(config bootkit.Config) bootkit.Config {
+    bootkit.Config {
+        RootHash = text.Copy(config.RootHash)
+        Live = config.Live
+        Portable = config.Portable
+        PortableRoot = text.Copy(config.PortableRoot)
+        PortableHash = text.Copy(config.PortableHash)
+        Unlocked = config.Unlocked
+        DataMount = text.Copy(config.DataMount)
+        ISOMount = text.Copy(config.ISOMount)
+        DataPart = text.Copy(config.DataPart)
+        Anchor = config.Anchor
+        Attempts = config.Attempts
+        Interval = config.Interval
+    }
+}
+
+fn isUnmountable(error bootkit.SelectError) bool {
+    match error {
+        DataUnmountable: true
+        _: false
+    }
+}
+
+methods state {
+    // Finds the root, repairing the data partition once when the kernel
+    // refuses to mount it.
+    fn selectRoot(&self, config bootkit.Config, &ops bootkit.SystemOps) bootkit.Root {
+        const first = bootkit.SelectRoot(copyConfig(config), &self.media, &ops)
+        match first {
+            Ok(root): {
+                return root
+            }
+            Err(error): {
+                if isUnmountable(error) && self.repairData() {
+                    const second = bootkit.SelectRoot(copyConfig(config), &self.media, &ops)
+                    match second {
+                        Ok(root): {
+                            return root
+                        }
+                        Err(again): self.refuse(again)
+                    }
+                }
+                self.refuse(error)
+            }
+        }
+    }
+
+    fn refuse(self, error bootkit.SelectError) never {
+        if self.unlocked {
+            self.rescue("unlocked: no erofs root partition found")
+        }
+        match error {
+            NoRootHash: self.rescue("no valid root hash on the kernel command line")
+            DataUnmountable: self.rescue(
+                "the data partition holding the system cannot be mounted; the root hash was " +
+                "never checked: data partition cannot be mounted, root slots unreachable: " +
+                self.unmountableList()
+            )
+            NoMatch: self.rescue(
+                "no verified data/hash pair for sing.roothash: no root image matches the " +
+                "signed root hash"
+            )
+            Anchor(reason): self.rescue(
+                "no verified data/hash pair for sing.roothash: " + reason
+            )
+        }
+    }
+
+    fn unmountableList(self) String {
+        var out = ""
+        var index = 0
+        while index < self.media.UnmountableDevices.Len() {
+            if index > 0 {
+                out += ", "
+            }
+            out += self.media.UnmountableDevices.At(index) + " (" +
+                self.media.UnmountableKinds.At(index) + ")"
+            index += 1
+        }
+        out
+    }
+}
+
+fn warnUnlocked() void {
+    bootkit.Logf("==================================================================")
+    bootkit.Logf(" DEVICE UNLOCKED - verified boot is OFF, this system is not sealed")
+    bootkit.Logf(" mounting the root image without dm-verity")
+    bootkit.Logf("==================================================================")
+}
+
+fn main(args [String]) i32 {
+    bootkit.MountEarly()
+    bootkit.LoadModules(["crc16", "mbcache", "jbd2", "ext4", "efivarfs"])
+    const cmdline = bootkit.ReadCmdline()
+    const hash = cmdline.Value("sing.roothash")
+    var boot = state {
+        cmdline = cmdline
+        hash = text.Copy(hash)
+        unlocked = false
+        media = bootkit.NoMedia()
+        root = .None
+        repair = ""
+    }
+    if hash == "" {
+        boot.rescue("no sing.roothash= on the kernel command line")
+    }
+    const anchored = hash == "anchor"
+    if anchored && !bootkit.PathExists(bootkit.FirmwareRootKey()) {
+        boot.rescue("anchor boot without the release root key: no such file or directory")
+    }
+    if anchored {
+        boot.hash = ""
+    }
+    boot.unlocked = bootkit.DeviceUnlocked(sintykey())
+    var config = bootConfig(boot.cmdline, boot.hash, boot.unlocked)
+    config.Anchor = anchored
+    var ops = bootkit.NewSystemOps()
+    const root = boot.selectRoot(config, &ops)
+    if anchored {
+        boot.hash = text.Copy(boot.media.AnchorHash)
+    }
+    if boot.unlocked {
+        warnUnlocked()
+    }
+    const released = bootkit.ReleaseUnrelatedData(copyConfig(config), &boot.media, root, &ops)
+    const held = released else reason {
+        boot.rescue(reason)
+    }
+    const mounted = bootkit.MountRoot(copyConfig(config), boot.media, root, held)
+    const installed = mounted else reason {
+        boot.rescue(reason)
+    }
+    if installed {
+        boot.restoreFirstBoot()
+    }
+    const committed = bootkit.CommitAnchorBoot(boot.media)
+    match committed {
+        Ok: {}
+        Err(reason): bootkit.Logf("anchor boot: " + reason)
+    }
+    bootkit.MountESP(boot.media, root)
+    const debug = boot.cmdline.Has("sinit.debug")
+    const init = bootkit.FindInit(
+        boot.cmdline.Value("init"),
+        ["/sbin/init", "/usr/lib/sinit/sinit"]
+    )
+    if init == "" {
+        boot.rescue("no init found in root")
+    }
+    bootkit.MountFirmware()
+    const failure = bootkit.SwitchRoot(init, initVector(init, debug))
+    boot.rescue("switch root: " + failure)
+}

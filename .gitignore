@@ -1,6 +1,7 @@
 /sinty-initramfs
-*.test
-*.out
+/.foundation/
+**/.foundation/
+/build/
 
 .DS_Store
 *.swp

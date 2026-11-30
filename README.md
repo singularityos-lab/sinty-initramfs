@@ -4,16 +4,16 @@ The initramfs init of SintyOS. It runs before the real init and decides
 which root filesystem the machine boots: the one whose dm-verity tree matches
 the root hash in the signed kernel command line.
 
-## Why it exists
+## How it is built
 
-The boot itself is the [Atom Loops](https://github.com/mirkobrombin/atomloops)
-`boot` package: root selection by the signed hash, loop devices and dm-verity
-through the kernel interfaces, the persistent `/var`, the verified firmware
-bundles and the switch to the real init. Atom Loops defines that contract, so
-SintyOS builds on the package instead of keeping its own copy of the logic.
+The program is written in [Foundation](https://lang.foundation). The boot
+logic is the `bootkit` package under `boot/`: root selection by the signed
+hash, loop devices and dm-verity through the kernel interfaces, the
+persistent `/var`, the verified firmware bundles, the deployment record and
+the switch to the real init. The recovery system uses the same package.
 
-This program is the part that is particular to SintyOS. The initramfs holds
-no shell interpreter, no BusyBox and no device-mapper tools: one Go binary
+`src/` is the part that is particular to SintyOS. The initramfs holds no
+shell interpreter, no BusyBox and no device-mapper tools: one static binary
 does the boot.
 
 ## What it adds
@@ -38,7 +38,8 @@ does the boot.
     make build            # ./sinty-initramfs
     make static           # stripped static binary for the initramfs
     make test
-    go build ./...        # plain build
+    make check            # format and lint
 
-Requires Go >= 1.26 and Linux. The initramfs carries the static binary as
-`/init`.
+Requires the Foundation SDK 1.0.0, Foundation Build, a C compiler and Linux.
+The `linux` and `ed25519` packages come from the Foundation registry. The
+initramfs carries the static binary as `/init`.

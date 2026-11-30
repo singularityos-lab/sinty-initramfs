@@ -1,0 +1,22 @@
+package sinty.initramfs
+
+test "init receives the debug flag in the form it expects" {
+    expect(initVector("/usr/lib/sinit/sinit", false) == "/usr/lib/sinit/sinit\0")
+    expect(initVector("/usr/lib/sinit/sinit", true) == "/usr/lib/sinit/sinit\0init\0--debug\0")
+    expect(initVector("/sbin/init", true) == "/sbin/init\0--debug\0")
+}
+
+test "a trial is pending only when the next slot is on trial" {
+    expect(trialPending("target=next\ntrial=1\nattempts=2\n"))
+    expect(trialPending("target=next\ntrial=1\nattempts=0\n"))
+    expect(!trialPending("target=active\ntrial=0\nattempts=0\n"))
+    expect(!trialPending("target=next\ntrial=0\nattempts=0\n"))
+    expect(!trialPending("target=recovery\n"))
+    expect(!trialPending(""))
+}
+
+test "the end of the kernel log is cut at whole lines" {
+    expect(lastLines("a\nb\nc\n", 2) == "b\nc")
+    expect(lastLines("a\nb\nc\n", 9) == "a\nb\nc")
+    expect(lastLines("", 3) == "")
+}

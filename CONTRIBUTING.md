@@ -7,8 +7,8 @@ Thanks for your interest in contributing!
 ```bash
 git clone https://github.com/singularityos-lab/sinty-initramfs
 cd sinty-initramfs
-go build ./...
-go test ./...
+make build
+make test
 ```
 
 ## Guidelines

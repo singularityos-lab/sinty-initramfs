@@ -1,0 +1,67 @@
+package bootkit
+
+import std.fs
+import std.text
+
+fn ByteAt(value String, index u64) u64 {
+    const code = text.ByteAt(value, index) else {
+        return 0
+    }
+    code
+}
+
+fn Slice(value String, start u64, end u64) String {
+    const part = text.Slice(value, start, end) else {
+        return ""
+    }
+    part
+}
+
+fn blank(code u64) bool {
+    code == 32 || (code >= 9 && code <= 13)
+}
+
+// Yields the words of a text separated by any run of white space.
+struct words {
+    value String
+    position u64
+
+    fn Next(&self) Option<String> {
+        const size = text.ByteLen(self.value)
+        while self.position < size && blank(ByteAt(self.value, self.position)) {
+            self.position += 1
+        }
+        if self.position >= size return .None
+        const start = self.position
+        while self.position < size && !blank(ByteAt(self.value, self.position)) {
+            self.position += 1
+        }
+        .Some(Slice(self.value, start, self.position))
+    }
+}
+
+fn wordsOf(value String) words {
+    words { value = text.Copy(value) position = 0 }
+}
+
+// Drops trailing carriage returns and newlines.
+fn trimLineEnd(value String) String {
+    var end = text.ByteLen(value)
+    while end > 0 && (ByteAt(value, end - 1) == 10 || ByteAt(value, end - 1) == 13) {
+        end -= 1
+    }
+    Slice(value, 0, end)
+}
+
+fn hexDigit(code u64) bool {
+    (code >= 48 && code <= 57) || (code >= 97 && code <= 102) || (code >= 65 && code <= 70)
+}
+
+// Writes a text file in one step and tells whether it worked.
+fn WritesText(path String, content String) bool {
+    const written = fs.WriteTextAtomic(path, content, 16777216)
+    match written {
+        Ok: true
+        Err(error): false
+    }
+}

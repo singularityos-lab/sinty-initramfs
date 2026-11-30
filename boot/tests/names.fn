@@ -1,0 +1,35 @@
+package bootkit
+
+test "names keep their order and can be looked up" {
+    var names = NoNames()
+    names.Append("/dev/sda1")
+    names.Append("/dev/sda2")
+    names.Append("/dev/nvme0n1p3")
+    expect(names.Len() == 3)
+    expect(names.At(0) == "/dev/sda1")
+    expect(names.At(2) == "/dev/nvme0n1p3")
+    expect(names.At(3) == "")
+    expect(names.Contains("/dev/sda2"))
+    expect(!names.Contains("/dev/sdb"))
+}
+
+test "names sort in byte order and keep duplicates" {
+    var names = NoNames()
+    names.Append("rootfs-next.erofs")
+    names.Append("rootfs-active.erofs")
+    names.Append("rootfs-prev.erofs")
+    names.Append("rootfs-active.erofs")
+    const sorted = names.Sorted()
+    expect(sorted.Len() == 4)
+    expect(sorted.At(0) == "rootfs-active.erofs")
+    expect(sorted.At(1) == "rootfs-active.erofs")
+    expect(sorted.At(2) == "rootfs-next.erofs")
+    expect(sorted.At(3) == "rootfs-prev.erofs")
+}
+
+test "the real file listing of a directory is filtered and sorted" {
+    var ops = NewSystemOps()
+    const found = ops.Files("/proc/self", "cmd", "line")
+    expect(found.Len() == 1)
+    expect(found.At(0) == "/proc/self/cmdline")
+}

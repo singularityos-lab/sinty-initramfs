@@ -1,0 +1,19 @@
+package bootkit
+
+fn digestVerdict(path String, wanted String) String {
+    const checked = VerifySHA256(path, wanted)
+    match checked {
+        Ok: "ok"
+        Err(reason): reason
+    }
+}
+
+test "a file is checked against the hash its manifest promises" {
+    const path = "tests/testdata/deployment/minimal.in.json"
+    const sum = "fad4ab9ba32ecce074d7dd4041da08d45c42afaf564605888a8aff9137b80e15"
+    expect(digestVerdict(path, sum) == "ok")
+    expect(digestVerdict(path, "zz") == "verify: bad expected hash \"zz\"")
+    const other = "0000000000000000000000000000000000000000000000000000000000000000"
+    const wrong = "verify: " + path + " sha256 mismatch: got " + sum + " want " + other
+    expect(digestVerdict(path, other) == wrong)
+}

@@ -1,20 +1,26 @@
 BIN := sinty-initramfs
+FOUNDATION ?= foundation
+FOUNDATIONC ?= foundationc
 
-.PHONY: all build static test vet clean
+.PHONY: all build static test check clean
 
 all: build
 
 build:
-	go build -o $(BIN) ./cmd/sinty-initramfs
+	$(FOUNDATION) build . -o $(BIN)
 
 static:
-	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o $(BIN) ./cmd/sinty-initramfs
+	$(FOUNDATION) check .
+	scripts/static.sh $(BIN)
 
 test:
-	go test ./...
+	cd boot && $(FOUNDATION) test .
+	$(FOUNDATION) test .
 
-vet:
-	go vet ./...
+check:
+	$(FOUNDATIONC) format --check .
+	$(FOUNDATIONC) lint .
+	cd boot && $(FOUNDATIONC) format --check . && $(FOUNDATIONC) lint .
 
 clean:
 	rm -f $(BIN)
