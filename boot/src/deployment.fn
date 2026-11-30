@@ -477,6 +477,11 @@ fn quoted(value String) String {
     out + Slice(value, start, size) + "\""
 }
 
+// Quotes a text as a JSON string, escaping what the record writer escapes.
+fn QuoteJSON(value String) String {
+    quoted(value)
+}
+
 // Collects the lines of a record as the writer indents them.
 struct recordWriter {
     out String
