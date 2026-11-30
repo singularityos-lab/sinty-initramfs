@@ -1,0 +1,1 @@
+3|2||loader: signing cert: open /var/home/mirko/artifacts/singularity-desktop-claude-main/src/sinty-initramfs/boot/tests/testdata/loader/nocert.go/EFI/atom/signing-cert.json: no such file or directory|2
