@@ -118,6 +118,16 @@ struct Bundles {
         stateAt(self.head, index)
     }
 
+    // Reports whether the record knows a bundle of that name.
+    fn Has(self, name String) bool {
+        var index = 0
+        while index < self.count {
+            if self.At(index).Name == name return true
+            index += 1
+        }
+        false
+    }
+
     // Returns the bundle of that name, or a new stable one that waits for
     // three confirmations.
     fn Named(self, name String) BundleState {

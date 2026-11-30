@@ -172,6 +172,11 @@ struct FirmwareSpecs {
     }
 }
 
+// Creates an empty list of firmware bundles.
+fn NoFirmwareSpecs() FirmwareSpecs {
+    FirmwareSpecs { head = .None count = 0 }
+}
+
 // How a release asks to be applied.
 struct ApplySpec {
     Class String
