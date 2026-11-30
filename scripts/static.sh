@@ -18,6 +18,6 @@ for digest in $(sed -n 's/^package [^ ]* [^ ]* sha256:\([0-9a-f]*\) registry .*/
         [ -f "$source" ] && natives="$natives $source"
     done
 done
-${CC:-cc} -O2 -static -D_GNU_SOURCE -I"$sdk/runtime/include" -I"$sdk/runtime/src" \
+${CC:-cc} -O2 -flto -static -D_GNU_SOURCE -I"$sdk/runtime/include" -I"$sdk/runtime/src" \
     "$work/program.c" $runtime $natives -o "$output" -lpthread -lm -ldl
 ${STRIP:-strip} "$output"
