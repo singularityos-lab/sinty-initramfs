@@ -156,6 +156,19 @@ methods Deployment {
         self.Kernelcache.State = stableState()
     }
 
+    // Stages a version of a firmware bundle and reports whether it is above
+    // the floor the bundle may not go below.
+    fn DeployFirmware(&self, name String, version i64, hash String) bool {
+        var bundle = self.Firmware.Named(name)
+        if version <= bundle.MinVersion return false
+        bundle.PendingVersion = version
+        bundle.PendingHash = text.Copy(hash)
+        bundle.State = updatingState()
+        bundle.ProbeConfirms = 0
+        self.Firmware.Put($bundle)
+        true
+    }
+
     // Reports whether the pending release ran out of attempts with nothing
     // to go back to.
     fn NeedsRecovery(self) bool {

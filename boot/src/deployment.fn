@@ -118,6 +118,40 @@ struct Bundles {
         stateAt(self.head, index)
     }
 
+    // Returns the bundle of that name, or a new stable one that waits for
+    // three confirmations.
+    fn Named(self, name String) BundleState {
+        var index = 0
+        while index < self.count {
+            const candidate = self.At(index)
+            if candidate.Name == name return candidate
+            index += 1
+        }
+        var fresh = noBundle(name)
+        fresh.State = "stable"
+        fresh.StableThreshold = 3
+        fresh
+    }
+
+    // Stores a bundle in place of the one of the same name.
+    fn Put(&self, $value BundleState) void {
+        var kept = Bundles { head = .None count = 0 Absent = false }
+        var index = 0
+        while index < self.count {
+            const candidate = self.At(index)
+            if candidate.Name != value.Name {
+                kept.Insert($candidate)
+            }
+            index += 1
+        }
+        kept.Insert($value)
+        const Bundles { head count Absent } = kept
+        discard Absent
+        self.head = head
+        self.count = count
+        self.Absent = false
+    }
+
     // Adds a bundle at its place in name order.
     fn Insert(&self, $value BundleState) void {
         const previous = replace self.head with .None

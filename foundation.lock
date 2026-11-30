@@ -1,7 +1,7 @@
 format foundation.lock/v1
 root sinty.initramfs 1.0.0
 target linux
-package bootkit 0.1.0 sha256:a3a3dddae030258bf6c701d95b2a754ca34c7e4ef0461f8f2fa1e2209882b3be path boot
+package bootkit 0.1.0 sha256:170334ea456af15a75bfd6ce5f1e2ac92c3672e46ad3b7adc682d8d6f6293942 path boot
 package ed25519 0.1.0 sha256:1f29c752e3a5fdadafdb484b31cf328d93cda8646c91ea13bdde047998cf1f73 registry foundation
 package linux 0.1.0 sha256:78696c3b83fabe94e78da71cfc2783472ef0f2a90b29718704969406a1a9d83f registry foundation
 edge bootkit ed25519
