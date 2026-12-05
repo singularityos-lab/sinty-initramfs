@@ -1,0 +1,184 @@
+package bootgen
+
+import crypto
+import linux
+import std.bytes
+import std.format
+import std.fs
+import std.text
+
+fn fileHash() String {
+    "16ee0d030537868fa8d19653365f33c207009a0df0e74359338945efc99ec6f5"
+}
+
+fn otherHash() String {
+    "2222222222222222222222222222222222222222222222222222222222222222"
+}
+
+struct Keys {
+    root own crypto.Ed25519Key
+    signing own crypto.Ed25519Key
+    other own crypto.Ed25519Key
+}
+
+struct Bundle {
+    name String
+    url String
+    hash String
+    verity String
+    treeUrl String
+    treeHash String
+    version u64
+}
+
+fn quoted(value String) String {
+    "\"" + value + "\""
+}
+
+fn field(name String, value String) String {
+    quoted(name) + ":" + quoted(value)
+}
+
+fn optional(name String, value String) String {
+    if value == "" return ""
+    field(name, value) + ","
+}
+
+fn keyOf(name String) own crypto.Ed25519Key {
+    var digest = bytes.NewSha256()
+    digest.WriteText(name) else { panic("cannot hash the key name") }
+    const seed = digest.Finish() else { panic("cannot hash the key name") }
+    const key = crypto.Ed25519KeyOf(seed) else { panic("cannot make the key " + name) }
+    key
+}
+
+fn certificate(keys Keys, notAfter String) String {
+    const public = bytes.EncodeBase64(keys.signing.Public) else { panic("cannot encode the signing key") }
+    "{\"version\":3," + field("signing_pubkey", public) + "," +
+        field("issued_at", "2026-01-01T00:00:00Z") + "," + field("not_after", notAfter) + "}"
+}
+
+fn bundleText(bundle Bundle) String {
+    "{" + field("name", bundle.name) + "," + field("url", bundle.url) + "," +
+        field("hash", bundle.hash) + "," + optional("verity_hash", bundle.verity) +
+        optional("hashtree_url", bundle.treeUrl) + optional("hashtree_hash", bundle.treeHash) +
+        "\"version\":" + format.U64(bundle.version) + "}"
+}
+
+fn manifest(version String, verity String, bundles String) String {
+    var out = "{" + field("version", version) + "," + optional("rootfs_verity_hash", verity) +
+        field("rootfs_url", "https://x/rootfs.erofs") + "," + field("rootfs_hash", fileHash()) + "," +
+        field("kernelcache_url", "https://x/kc.efi") + "," + field("kernelcache_hash", fileHash())
+    if bundles != "" {
+        out = out + ",\"firmware_bundles\":[" + bundles + "]"
+    }
+    out + "}"
+}
+
+fn writeBytes(directory String, name String, data bytes.Bytes) void {
+    fs.CreateDirectory(directory) else { panic("cannot create " + directory) }
+    linux.WriteWhole(directory + "/" + name, data) else { panic("cannot write " + directory + "/" + name) }
+}
+
+fn writeText(directory String, name String, value String) void {
+    writeBytes(directory, name, bytes.FromText(value))
+}
+
+fn signed(key crypto.Ed25519Key, value String) own bytes.Bytes {
+    const signature = key.Sign(bytes.FromText(value)) else { panic("cannot sign") }
+    signature
+}
+
+fn goodBundles() String {
+    bundleText(Bundle { name = "wifi" url = "https://x/wifi.img" hash = fileHash() verity = fileHash() treeUrl = "https://x/wifi.hash" treeHash = fileHash() version = 7 }) + "," +
+        bundleText(Bundle { name = "plain" url = "https://x/plain.img" hash = fileHash() verity = "" treeUrl = "" treeHash = "" version = 2 })
+}
+
+fn trust(keys Keys, directory String, notAfter String, certifier crypto.Ed25519Key, tamper bool) void {
+    const certified = certificate(keys, notAfter)
+    var listed = manifest("v400", "", goodBundles())
+    const signature = signed(keys.signing, listed)
+    if tamper {
+        const cut = text.Slice(listed, 0, text.ByteLen(listed) - 1) else { panic("cannot tamper") }
+        listed = cut + " }"
+    }
+    writeBytes(directory, "root.pub", keys.root.Public)
+    writeText(directory, "fw-signing-cert-active.json", certified)
+    writeBytes(directory, "fw-signing-cert-active.json.sig", signed(certifier, certified))
+    writeText(directory, "fw-manifest-active.json", listed)
+    writeBytes(directory, "fw-manifest-active.json.sig", signature)
+}
+
+fn release(keys Keys, directory String, version String, verity String) void {
+    const certified = certificate(keys, "2030-01-01T00:00:00Z")
+    const listed = manifest(version, verity, "")
+    writeText(directory, "manifest.json", listed)
+    writeBytes(directory, "manifest.json.sig", signed(keys.signing, listed))
+    writeText(directory, "signing-cert.json", certified)
+    writeBytes(directory, "signing-cert.json.sig", signed(keys.root, certified))
+}
+
+fn setup(keys Keys, name String, deployment String, state String) String {
+    const directory = "../tests/testdata/anchor/" + name
+    writeBytes(directory, "root.pub", keys.root.Public)
+    writeText(directory + "/rootfs", "deployment.json", deployment)
+    writeText(directory + "/esp", "boot-state", state)
+    directory
+}
+
+fn deployment(current String, pending String) String {
+    "{\"rootfs\":{\"current\":\"" + current + "\",\"pending\":\"" + pending + "\"}}"
+}
+
+fn anchors(keys Keys) void {
+    const stable = setup(keys, "stable", deployment("v400", ""), "target=active\ntrial=0\nattempts=0\n")
+    release(keys, stable + "/rootfs/release/v400", "v400", fileHash())
+    const trial = setup(keys, "trial", deployment("v400", "v401"), "target=next\ntrial=1\nattempts=2\n")
+    release(keys, trial + "/rootfs/release/v400", "v400", fileHash())
+    release(keys, trial + "/rootfs/release/v401", "v401", otherHash())
+    const spent = setup(keys, "spent", deployment("v400", "v401"), "target=next\ntrial=1\nattempts=0\n")
+    release(keys, spent + "/rootfs/release/v400", "v400", fileHash())
+    release(keys, spent + "/rootfs/release/v401", "v401", otherHash())
+    const missing = setup(keys, "no-hash", deployment("v400", ""), "target=active\n")
+    release(keys, missing + "/rootfs/release/v400", "v400", "")
+    discard setup(keys, "no-release", deployment("v400", ""), "target=active\n")
+    discard setup(keys, "empty", deployment("", ""), "target=active\n")
+    const renamed = setup(keys, "renamed", deployment("v399", ""), "target=active\n")
+    release(keys, renamed + "/rootfs/release/v399", "v400", fileHash())
+}
+
+fn machineRelease(keys Keys, directory String, version String, verity String) void {
+    writeBytes(directory, "root.pub", keys.root.Public)
+    const rootfs = directory + "/boot/rootfs"
+    writeText(rootfs, "deployment.json", deployment(version, ""))
+    release(keys, rootfs + "/release/" + version, version, verity)
+}
+
+fn machineFirmware(keys Keys, directory String, name String, verity String) void {
+    const certified = certificate(keys, "2030-01-01T00:00:00Z")
+    const bundles = bundleText(Bundle { name = text.Copy(name) url = "https://x/fw.img" hash = fileHash() verity = text.Copy(verity) treeUrl = "https://x/fw.hash" treeHash = fileHash() version = 1 })
+    const listed = manifest("v378", "", bundles)
+    writeText(directory, "fw-signing-cert-active.json", certified)
+    writeBytes(directory, "fw-signing-cert-active.json.sig", signed(keys.root, certified))
+    writeText(directory, "fw-manifest-active.json", listed)
+    writeBytes(directory, "fw-manifest-active.json.sig", signed(keys.signing, listed))
+}
+
+fn main(args [String]) i32 {
+    const keys = Keys { root = keyOf("root") signing = keyOf("signing") other = keyOf("other") }
+    const base = "../tests/testdata/trust/"
+    trust(keys, base + "good", "2030-01-01T00:00:00Z", keys.root, false)
+    trust(keys, base + "expired", "2026-06-01T00:00:00+02:00", keys.root, false)
+    trust(keys, base + "wrong-root", "2030-01-01T00:00:00Z", keys.other, false)
+    trust(keys, base + "tampered", "2030-01-01T00:00:00Z", keys.root, true)
+    trust(keys, base + "no-expiry", "", keys.root, false)
+    anchors(keys)
+    const count = len(args)
+    if count == 3 {
+        machineRelease(keys, args[0], args[1], args[2])
+    }
+    if count == 4 && args[0] == "fw" {
+        machineFirmware(keys, args[1], args[2], args[3])
+    }
+    0
+}

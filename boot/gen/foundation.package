@@ -1,0 +1,8 @@
+format foundation.package/v1
+name bootgen
+version 0.1.0
+language 1
+source src
+target linux
+dependency crypto ^0.1.2 registry foundation
+dependency linux ^0.2.3 registry foundation

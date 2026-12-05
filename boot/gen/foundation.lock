@@ -1,0 +1,10 @@
+format foundation.lock/v1
+root bootgen 0.1.0
+target linux
+package crypto 0.1.2 sha256:73e214238c73be259168b129bf51ae8c4cf19014cea6566144edcfbef7e03b9f registry foundation
+package linux 0.2.3 sha256:ae323bd81ab1fd85622be648391e1d5c337015aefcea26d5fc11347dc3585752 registry foundation
+package texts 0.1.12 sha256:710e8f7967aab038677ca0b43d8e9c177cdc8e8055352593f8875a2b720a1ee4 registry foundation
+edge bootgen crypto
+edge bootgen linux
+edge crypto texts
+edge linux texts
