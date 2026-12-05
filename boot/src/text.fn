@@ -17,33 +17,6 @@ fn Slice(value String, start u64, end u64) String {
     part
 }
 
-fn blank(code u64) bool {
-    code == 32 || (code >= 9 && code <= 13)
-}
-
-// Yields the words of a text separated by any run of white space.
-struct words {
-    value String
-    position u64
-
-    fn Next(&self) Option<String> {
-        const size = text.ByteLen(self.value)
-        while self.position < size && blank(ByteAt(self.value, self.position)) {
-            self.position += 1
-        }
-        if self.position >= size return .None
-        const start = self.position
-        while self.position < size && !blank(ByteAt(self.value, self.position)) {
-            self.position += 1
-        }
-        .Some(Slice(self.value, start, self.position))
-    }
-}
-
-fn wordsOf(value String) words {
-    words { value = text.Copy(value) position = 0 }
-}
-
 // Drops trailing carriage returns and newlines.
 fn trimLineEnd(value String) String {
     var end = text.ByteLen(value)

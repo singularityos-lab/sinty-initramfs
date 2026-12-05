@@ -4,6 +4,7 @@ import std.bytes
 import std.format
 import std.process
 import std.text
+import texts
 
 // Where the initramfs carries fsck.f2fs.
 fn F2FSChecker() String {
@@ -65,7 +66,7 @@ fn unrepairableF2FS(output String) bool {
 // What one check found.
 struct Classified {
     Verdict CheckVerdict
-    Failed Names
+    Failed texts.List
 }
 
 // Returns the name of the failed check a `[FSCK] name [Fail]` line reports,
@@ -86,8 +87,10 @@ fn riskyLine(line String) bool {
 
 // Reads the output and exit status of `fsck.f2fs --dry-run`.
 fn ClassifyF2FSCheck(output String, exit i32) Classified {
-    if unrepairableF2FS(output) return Classified { Verdict = .Unrepairable Failed = NoNames() }
-    var failed = NoNames()
+    if unrepairableF2FS(output) {
+        return Classified { Verdict = .Unrepairable Failed = texts.NewList() }
+    }
+    var failed = texts.NewList()
     var risky = false
     var position u64 = 0
     const size = text.ByteLen(output)
@@ -109,7 +112,7 @@ fn ClassifyF2FSCheck(output String, exit i32) Classified {
         failed.Append($name)
     }
     if exit == 0 && failed.Len() == 0 && !risky {
-        return Classified { Verdict = .Clean Failed = NoNames() }
+        return Classified { Verdict = .Clean Failed = texts.NewList() }
     }
     if exit != 0 && failed.Len() > 0 && !risky {
         return Classified { Verdict = .Accounting Failed = failed }
@@ -126,7 +129,7 @@ contract Runner {
 struct Repair {
     Device String
     Verdict CheckVerdict
-    Failed Names
+    Failed texts.List
     Before String
     Fix String
     After String
@@ -143,7 +146,7 @@ struct Repair {
     }
 }
 
-fn quotedList(names Names) String {
+fn quotedList(names texts.List) String {
     var out = "["
     var index = 0
     while index < names.Len() {

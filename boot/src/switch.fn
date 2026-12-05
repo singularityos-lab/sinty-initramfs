@@ -3,6 +3,7 @@ package bootkit
 import linux
 import std.fs
 import std.text
+import texts
 
 fn mountListed(mounts String, target String) bool {
     var position u64 = 0
@@ -12,9 +13,8 @@ fn mountListed(mounts String, target String) bool {
         while end < size && ByteAt(mounts, end) != 10 {
             end += 1
         }
-        var reader = wordsOf(Slice(mounts, position, end))
-        discard reader.Next()
-        if optionText(reader.Next()) == target return true
+        const fields = texts.Fields(Slice(mounts, position, end))
+        if fields.Len() >= 2 && fields.Is(1, target) return true
         position = end + 1
     }
     false
@@ -22,8 +22,8 @@ fn mountListed(mounts String, target String) bool {
 
 // Returns which of /dev, /proc, /sys and /run are mounted, in the order they
 // are moved into the new root.
-fn carriedMounts(mounts String) Names {
-    var out = NoNames()
+fn carriedMounts(mounts String) texts.List {
+    var out = texts.NewList()
     if mountListed(mounts, "/dev") {
         out.Append("/dev")
     }
@@ -39,8 +39,8 @@ fn carriedMounts(mounts String) Names {
     out
 }
 
-fn ChildNames(directory String) Names {
-    var names = NoNames()
+fn ChildNames(directory String) texts.List {
+    var names = texts.NewList()
     const opened = fs.OpenDir(directory) else {
         return names
     }

@@ -2,6 +2,7 @@ package bootkit
 
 import std.fs
 import std.text
+import texts
 
 // The kernel command line.
 struct Cmdline {
@@ -11,11 +12,14 @@ struct Cmdline {
     // first occurrence wins.
     fn Value(self, key String) String {
         const prefix = key + "="
-        var reader = wordsOf(self.line)
-        for word in reader {
+        const all = texts.Fields(self.line)
+        var index = 0
+        while index < all.Len() {
+            const word = all.At(index)
             if text.StartsWith(word, prefix) {
-                return Slice(word, text.ByteLen(prefix), text.ByteLen(word))
+                return text.Copy(Slice(word, text.ByteLen(prefix), text.ByteLen(word)))
             }
+            index += 1
         }
         ""
     }
@@ -28,9 +32,11 @@ struct Cmdline {
     // Reports whether the bare word, or `word=1`, is on the command line.
     fn Has(self, wanted String) bool {
         const enabled = wanted + "=1"
-        var reader = wordsOf(self.line)
-        for word in reader {
-            if word == wanted || word == enabled return true
+        const all = texts.Fields(self.line)
+        var index = 0
+        while index < all.Len() {
+            if all.Is(index, wanted) || all.Is(index, enabled) return true
+            index += 1
         }
         false
     }

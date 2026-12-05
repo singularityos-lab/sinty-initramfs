@@ -6,4 +6,5 @@ package linux 0.2.5 sha256:7e45faf2944572403cdc25b30d1cbe1652eb569790fe2898a12d2
 package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
 edge bootkit ed25519
 edge bootkit linux
+edge bootkit texts
 edge linux texts

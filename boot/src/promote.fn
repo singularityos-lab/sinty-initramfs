@@ -3,6 +3,7 @@ package bootkit
 import linux
 import std.fs
 import std.text
+import texts
 
 fn nonEmpty(path String) bool {
     const size = fs.Size(path) else {
@@ -79,8 +80,8 @@ fn promoteStep(copy bool, source String, destination String) Result<void, String
 }
 
 // The board families a release may carry a kernel image for.
-fn knownFamilies() Names {
-    var out = NoNames()
+fn knownFamilies() texts.List {
+    var out = texts.NewList()
     out.Append("l4t")
     out
 }
@@ -123,17 +124,7 @@ fn promoteFamilyFile(esp String, suffix String, staged bool) Result<void, String
 // promotion cut short resumes where it stopped.
 fn promoteFamilies(esp String) Result<void, String> {
     const marker = esp + "/" + familiesPending()
-    var done = NoNames()
-    const recorded = readText(marker, 65536)
-    match recorded {
-        None: {}
-        Some(content): {
-            var words = wordsOf(content)
-            for word in words {
-                done.Append(text.Copy(word))
-            }
-        }
-    }
+    var done = recordedFamilies(marker)
     const families = knownFamilies()
     var index = 0
     while index < families.Len() {
@@ -311,5 +302,13 @@ fn CleanupNextSlots(dirs StageDirs) void {
     if dirs.Rootfs != "" {
         discard fs.RemoveFile(dirs.Rootfs + "/rootfs-next.erofs")
         discard fs.RemoveFile(dirs.Rootfs + "/rootfs-next.hash")
+    }
+}
+
+fn recordedFamilies(marker String) texts.List {
+    const recorded = readText(marker, 65536)
+    match recorded {
+        None: texts.NewList()
+        Some(content): texts.Fields(content)
     }
 }

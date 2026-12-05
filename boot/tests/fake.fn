@@ -3,40 +3,41 @@ package bootkit
 import std.format
 import std.parse
 import std.text
+import texts
 
 // A machine made of lists, standing in for the real disks.
 struct fakeDisk implements Ops {
     parts Partitions
-    files Names
-    erofs Names
-    hashes Names
-    matchDatas Names
-    matchHashes Names
+    files texts.List
+    erofs texts.List
+    hashes texts.List
+    matchDatas texts.List
+    matchHashes texts.List
     isoFiles bool
-    attachedDevices Names
-    attachedFiles Names
-    mapped Names
+    attachedDevices texts.List
+    attachedFiles texts.List
+    mapped texts.List
     unmountFails bool
     sleeps i32
     loops i32
     bootPart String
-    kinds Names
-    kindNames Names
-    rootDevices Names
-    roots Names
-    sizeDevices Names
-    sizes Names
+    kinds texts.List
+    kindNames texts.List
+    rootDevices texts.List
+    roots texts.List
+    sizeDevices texts.List
+    sizes texts.List
     everythingMaps bool
     opens i32
     guarding bool
     guardFails bool
-    guardScript Names
+    guardScript texts.List
     guardCalls i32
     guardKeep String
     growing bool
-    grown Names
+    grown texts.List
 
-    fn sizeOf(self, devices Names, device String) u64 {
+    fn sizeOf(self, devices texts.List, device String) u64 {
         const index = devices.Find(device)
         if index < 0 return 0
         const value = parse.U64(self.sizes.At(index)) else {
@@ -85,8 +86,8 @@ struct fakeDisk implements Ops {
         !self.unmountFails
     }
 
-    fn Files(&self, directory String, prefix String, suffix String) Names {
-        var out = NoNames()
+    fn Files(&self, directory String, prefix String, suffix String) texts.List {
+        var out = texts.NewList()
         var index = 0
         while index < self.files.Len() {
             const name = self.files.At(index)
@@ -230,34 +231,34 @@ methods fakeDisk {
 fn newFake() fakeDisk {
     fakeDisk {
         parts = NoPartitions()
-        files = NoNames()
-        erofs = NoNames()
-        hashes = NoNames()
-        matchDatas = NoNames()
-        matchHashes = NoNames()
+        files = texts.NewList()
+        erofs = texts.NewList()
+        hashes = texts.NewList()
+        matchDatas = texts.NewList()
+        matchHashes = texts.NewList()
         isoFiles = false
-        attachedDevices = NoNames()
-        attachedFiles = NoNames()
-        mapped = NoNames()
+        attachedDevices = texts.NewList()
+        attachedFiles = texts.NewList()
+        mapped = texts.NewList()
         unmountFails = false
         sleeps = 0
         loops = 0
         bootPart = ""
-        kinds = NoNames()
-        kindNames = NoNames()
-        rootDevices = NoNames()
-        roots = NoNames()
-        sizeDevices = NoNames()
-        sizes = NoNames()
+        kinds = texts.NewList()
+        kindNames = texts.NewList()
+        rootDevices = texts.NewList()
+        roots = texts.NewList()
+        sizeDevices = texts.NewList()
+        sizes = texts.NewList()
         everythingMaps = false
         opens = 0
         guarding = false
         guardFails = false
-        guardScript = NoNames()
+        guardScript = texts.NewList()
         guardCalls = 0
         guardKeep = ""
         growing = false
-        grown = NoNames()
+        grown = texts.NewList()
     }
 }
 

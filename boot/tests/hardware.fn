@@ -2,9 +2,10 @@ package bootkit
 
 import std.format
 import std.fs
+import texts
 
-fn chipNames(first String, second String) Names {
-    var out = NoNames()
+fn chipNames(first String, second String) texts.List {
+    var out = texts.NewList()
     if first != "" {
         out.Append(first + "")
     }
@@ -14,7 +15,7 @@ fn chipNames(first String, second String) Names {
     out
 }
 
-fn specOf(name String, chips Names, low String, high String, optional bool) FirmwareSpec {
+fn specOf(name String, chips texts.List, low String, high String, optional bool) FirmwareSpec {
     FirmwareSpec {
         Name = name + ""
         URL = ""
@@ -28,21 +29,21 @@ fn specOf(name String, chips Names, low String, high String, optional bool) Firm
         KernelMin = low + ""
         KernelMax = high + ""
         OptIn = optional
-        CriticalDevices = NoNames()
+        CriticalDevices = texts.NewList()
     }
 }
 
 fn specAtIndex(index i32) FirmwareSpec {
-    if index == 0 return specOf("wifi", NoNames(), "", "", false)
+    if index == 0 return specOf("wifi", texts.NewList(), "", "", false)
     if index == 1 return specOf("nv", chipNames("nvidia", ""), "", "", false)
     if index == 2 return specOf("nvk", chipNames("nvidia", ""), "6.12", "6.12.99", false)
     if index == 3 return specOf("amdk", chipNames("amd", "1002:73bf"), "7.0", "", false)
-    if index == 4 return specOf("opt", NoNames(), "", "", true)
+    if index == 4 return specOf("opt", texts.NewList(), "", "", true)
     specOf("pci", chipNames("8086:2725", ""), "", "6.18-rc2", false)
 }
 
-fn chipsetAt(index i32) Names {
-    if index == 0 return NoNames()
+fn chipsetAt(index i32) texts.List {
+    if index == 0 return texts.NewList()
     if index == 1 return chipNames("nvidia", "")
     if index == 2 return chipNames("amd", "")
     chipNames("nvidia", "amd")
@@ -61,7 +62,7 @@ fn kernelAt(index i32) String {
 // Builds the same table the reference tool printed: every bundle against
 // every set of chips and every kernel.
 fn hardwareTable() String {
-    var opted = NoNames()
+    var opted = texts.NewList()
     opted.Append("opt")
     var out = ""
     var spec = 0
@@ -73,7 +74,7 @@ fn hardwareTable() String {
             while kernel < 7 {
                 const fits = bundle.MatchesHardware(chipsetAt(chips), kernelAt(kernel))
                 out += bundle.Name + " " + format.I32(chips) + " \"" + kernelAt(kernel) + "\" " +
-                    format.Bool(fits) + " " + format.Bool(bundle.Wanted(NoNames())) + " " +
+                    format.Bool(fits) + " " + format.Bool(bundle.Wanted(texts.NewList())) + " " +
                     format.Bool(bundle.Wanted(opted)) + "\n"
                 kernel += 1
             }

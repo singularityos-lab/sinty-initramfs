@@ -6,6 +6,7 @@ import std.format
 import std.fs
 import std.text
 import std.time
+import texts
 
 fn sintykey() String {
     "/usr/bin/sintykey"
@@ -190,7 +191,7 @@ fn kernelLogTail(lines u64) String {
     lastLines(linux.KernelLog(131072), lines)
 }
 
-fn spaced(names bootkit.Names) String {
+fn spaced(names texts.List) String {
     var out = "["
     var index = 0
     while index < names.Len() {
@@ -241,7 +242,7 @@ fn pairText(data String, hash String, wanted String) String {
 }
 
 methods state {
-    fn slotFiles(self, suffix String) bootkit.Names {
+    fn slotFiles(self, suffix String) texts.List {
         var ops = bootkit.NewSystemOps()
         ops.Files("/sysdata/boot/rootfs", "rootfs-", suffix)
     }

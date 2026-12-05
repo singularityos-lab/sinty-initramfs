@@ -1,6 +1,7 @@
 package bootkit
 
 import std.text
+import texts
 
 // The release a machine is running: its root hash and its version.
 struct BootIdentity {
@@ -13,44 +14,30 @@ fn LiveIdentityPath() String {
     "/run/atomloops/live/identity"
 }
 
-fn after(word String, prefix String) Option<String> {
-    if !text.StartsWith(word, prefix) return .None
-    .Some(Slice(word, text.ByteLen(prefix), text.ByteLen(word)))
+fn rest(word String, prefix String) String {
+    text.Copy(Slice(word, text.ByteLen(prefix), text.ByteLen(word)))
 }
 
 // Reads an identity out of words such as `ATOM_ROOT_HASH=` and
 // `atom.version=`; a later word replaces an earlier one.
 fn identityIn(content String) BootIdentity {
     var identity = BootIdentity { VerityHash = "" Version = "" }
-    var words = wordsOf(content)
-    for word in words {
-        const hash = after(word, "ATOM_ROOT_HASH=")
-        match hash {
-            None: {}
-            Some(value): {
-                identity.VerityHash = text.Copy(value)
-            }
+    const all = texts.Fields(content)
+    var index = 0
+    while index < all.Len() {
+        const word = all.At(index)
+        index += 1
+        if text.StartsWith(word, "ATOM_ROOT_HASH=") {
+            identity.VerityHash = rest(word, "ATOM_ROOT_HASH=")
         }
-        const signed = after(word, "sing.roothash=")
-        match signed {
-            None: {}
-            Some(value): {
-                identity.VerityHash = text.Copy(value)
-            }
+        if text.StartsWith(word, "sing.roothash=") {
+            identity.VerityHash = rest(word, "sing.roothash=")
         }
-        const version = after(word, "ATOM_VERSION=")
-        match version {
-            None: {}
-            Some(value): {
-                identity.Version = text.Copy(value)
-            }
+        if text.StartsWith(word, "ATOM_VERSION=") {
+            identity.Version = rest(word, "ATOM_VERSION=")
         }
-        const named = after(word, "atom.version=")
-        match named {
-            None: {}
-            Some(value): {
-                identity.Version = text.Copy(value)
-            }
+        if text.StartsWith(word, "atom.version=") {
+            identity.Version = rest(word, "atom.version=")
         }
     }
     identity
@@ -59,28 +46,18 @@ fn identityIn(content String) BootIdentity {
 // Reads the identity a root anchor leaves in the last three words of a
 // kernel command line, when it is there.
 fn anchoredIdentity(cmdline String) Option<BootIdentity> {
-    var words = wordsOf(cmdline)
-    var third = ""
-    var second = ""
-    var last = ""
-    for word in words {
-        third = second
-        second = last
-        last = text.Copy(word)
-    }
-    if third != "six.root_anchor=1" return .None
-    const hash = after(second, "sing.roothash=")
-    const version = after(last, "atom.version=")
-    match hash {
-        None: .None
-        Some(root): match version {
-            None: .None
-            Some(release): .Some(BootIdentity {
-                VerityHash = text.Copy(root)
-                Version = text.Copy(release)
-            })
-        }
-    }
+    const all = texts.Fields(cmdline)
+    const count = all.Len()
+    if count < 3 return .None
+    if !all.Is(count - 3, "six.root_anchor=1") return .None
+    const hash = all.At(count - 2)
+    const release = all.At(count - 1)
+    if !text.StartsWith(hash, "sing.roothash=") return .None
+    if !text.StartsWith(release, "atom.version=") return .None
+    .Some(BootIdentity {
+        VerityHash = rest(hash, "sing.roothash=")
+        Version = rest(release, "atom.version=")
+    })
 }
 
 // Tells which release is running, from the command line found at the given

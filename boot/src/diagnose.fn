@@ -2,6 +2,7 @@ package bootkit
 
 import std.format
 import std.text
+import texts
 
 // What stopped the boot, and what to do about it.
 struct Diagnosis {
@@ -77,9 +78,9 @@ fn errorDeviceAt(log String, position u64) String {
 }
 
 // Lists the devices the kernel log reports read errors on, each once.
-fn ioErrorDevices(log String) Names {
+fn ioErrorDevices(log String) texts.List {
     const lowered = lowerASCII(log)
-    var devices = NoNames()
+    var devices = texts.NewList()
     var position u64 = 0
     const size = text.ByteLen(lowered)
     while position < size {
@@ -118,7 +119,7 @@ fn fault(code String, phase String, cause String, remedy String) Diagnosis {
     }
 }
 
-fn candidateDisks(media Media) Names {
+fn candidateDisks(media Media) texts.List {
     var candidates = CopyNames(media.UnmountableDevices)
     var index = 0
     while index < media.Empty.Len() {
@@ -131,7 +132,7 @@ fn candidateDisks(media Media) Names {
     candidates
 }
 
-fn readErrorFault(facts Facts, candidates Names) Option<Diagnosis> {
+fn readErrorFault(facts Facts, candidates texts.List) Option<Diagnosis> {
     const failing = ioErrorDevices(facts.KernelLog)
     var index = 0
     while index < failing.Len() {
@@ -150,7 +151,7 @@ fn readErrorFault(facts Facts, candidates Names) Option<Diagnosis> {
     .None
 }
 
-fn healthFault(facts Facts, candidates Names) Option<Diagnosis> {
+fn healthFault(facts Facts, candidates texts.List) Option<Diagnosis> {
     var index = 0
     while index < facts.Disks.Len() {
         const health = facts.Disks.At(index)

@@ -6,6 +6,7 @@ import std.format
 import std.fs
 import std.process
 import std.text
+import texts
 
 // Where the initramfs carries resize.f2fs.
 fn F2FSResizer() String {
@@ -109,8 +110,8 @@ fn setReadOnly(device String) Result<void, String> {
     .Ok
 }
 
-fn blockNames() Names {
-    var names = NoNames()
+fn blockNames() texts.List {
+    var names = texts.NewList()
     const opened = fs.OpenDir("/sys/class/block") else {
         return names
     }
@@ -130,7 +131,7 @@ fn blockNames() Names {
     names
 }
 
-fn partitionNamed(names Names, wanted String) String {
+fn partitionNamed(names texts.List, wanted String) String {
     var index = 0
     while index < names.Len() {
         const name = names.At(index)

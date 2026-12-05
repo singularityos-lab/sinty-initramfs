@@ -3,6 +3,7 @@ package bootkit
 import std.format
 import std.fs
 import std.text
+import texts
 
 // Where the installed slots keep the anchor files on the data partition.
 fn AnchorESP() String {
@@ -78,7 +79,7 @@ contract Ops {
     fn Partitions(&self) Partitions
     fn MountData(&self, device String, directory String) bool
     fn Unmount(&self, directory String) bool
-    fn Files(&self, directory String, prefix String, suffix String) Names
+    fn Files(&self, directory String, prefix String, suffix String) texts.List
     fn Exists(&self, path String) bool
     fn AttachLoop(&self, file String) Result<String, String>
     fn DetachLoop(&self, device String) bool
@@ -115,17 +116,17 @@ struct UnmountablePartition {
 // What the search has found so far.
 struct Media {
     DataDev String
-    SlotDatas Names
-    SlotHashes Names
+    SlotDatas texts.List
+    SlotHashes texts.List
     ISODev String
     ISOData String
     ISOHash String
     // Lists the data candidates that could not be mounted, as devices and
     // file system names in the same order.
-    UnmountableDevices Names
-    UnmountableKinds Names
+    UnmountableDevices texts.List
+    UnmountableKinds texts.List
     // Lists the data partitions that hold no root image.
-    Empty Names
+    Empty texts.List
     BootWaits i32
     GuardSeen i32
     GuardStable i32
@@ -140,14 +141,14 @@ struct Media {
 fn NoMedia() Media {
     Media {
         DataDev = ""
-        SlotDatas = NoNames()
-        SlotHashes = NoNames()
+        SlotDatas = texts.NewList()
+        SlotHashes = texts.NewList()
         ISODev = ""
         ISOData = ""
         ISOHash = ""
-        UnmountableDevices = NoNames()
-        UnmountableKinds = NoNames()
-        Empty = NoNames()
+        UnmountableDevices = texts.NewList()
+        UnmountableKinds = texts.NewList()
+        Empty = texts.NewList()
         BootWaits = 0
         GuardSeen = 0
         GuardStable = 0
@@ -313,9 +314,9 @@ fn searchOrder(&media Media, $parts Partitions, &ops Ops) Option<Partitions> {
 // every slot image and hash tree it finds there.
 fn FindData(&media Media, config Config, &ops Ops) void {
     if media.DataDev != "" return
-    media.UnmountableDevices = NoNames()
-    media.UnmountableKinds = NoNames()
-    media.Empty = NoNames()
+    media.UnmountableDevices = texts.NewList()
+    media.UnmountableKinds = texts.NewList()
+    media.Empty = texts.NewList()
     if !guardSettled(&media, config, &ops) return
     var parts = ops.Partitions()
     if config.DataPart != "" {
@@ -402,13 +403,13 @@ fn portablePart(config Config, candidate Partition, hashToo bool) bool {
 
 // The data and hash devices that may form a root, paired by position.
 struct pairs {
-    datas Names
-    hashes Names
+    datas texts.List
+    hashes texts.List
 }
 
 fn liveCandidates(config Config, media Media, &ops Ops) pairs {
-    var datas = NoNames()
-    var hashes = NoNames()
+    var datas = texts.NewList()
+    var hashes = texts.NewList()
     const parts = ops.Partitions()
     var index = 0
     while index < parts.Len() {
@@ -431,8 +432,8 @@ fn liveCandidates(config Config, media Media, &ops Ops) pairs {
     pairs { datas = datas hashes = hashes }
 }
 
-fn CopyNames(names Names) Names {
-    var out = NoNames()
+fn CopyNames(names texts.List) texts.List {
+    var out = texts.NewList()
     var index = 0
     while index < names.Len() {
         out.Append(names.At(index))
@@ -463,7 +464,7 @@ fn sizedScore(config Config, info HashInfo, data String, &ops Ops) i32 {
 fn collectScored(
     config Config,
     &ops Ops,
-    datas Names,
+    datas texts.List,
     hash String,
     wanted i32,
     &ranked pairs
@@ -482,8 +483,8 @@ fn collectScored(
 
 // Orders every data and hash combination, the pair the signed hash names
 // first, keeping the given order among equals.
-fn rankPairs(config Config, &ops Ops, datas Names, hashes Names) pairs {
-    var ranked = pairs { datas = NoNames() hashes = NoNames() }
+fn rankPairs(config Config, &ops Ops, datas texts.List, hashes texts.List) pairs {
+    var ranked = pairs { datas = texts.NewList() hashes = texts.NewList() }
     var wanted = 4
     while wanted >= 0 {
         var index = 0
@@ -507,7 +508,7 @@ fn samePairOrigin(media Media, &ops Ops, data String, hash String) bool {
 }
 
 fn selectVerified(config Config, media Media, &ops Ops) Option<Root> {
-    var candidates = pairs { datas = NoNames() hashes = NoNames() }
+    var candidates = pairs { datas = texts.NewList() hashes = texts.NewList() }
     if config.Live {
         candidates = liveCandidates(config, media, &ops)
     } else {
@@ -588,9 +589,9 @@ fn signedSlot(config Config, media Media, &ops Ops) Option<Root> {
     .None
 }
 
-fn unlockedCandidates(config Config, media Media, &ops Ops) Names {
+fn unlockedCandidates(config Config, media Media, &ops Ops) texts.List {
     if !config.Live return CopyNames(media.SlotDatas)
-    var candidates = NoNames()
+    var candidates = texts.NewList()
     if media.ISOData != "" {
         candidates.Append(text.Copy(media.ISOData))
     }
@@ -752,7 +753,7 @@ fn ReleaseUnrelatedData(
     }
     Logf("live: ignored unrelated data partition " + media.DataDev)
     media.DataDev = ""
-    media.SlotDatas = NoNames()
-    media.SlotHashes = NoNames()
+    media.SlotDatas = texts.NewList()
+    media.SlotHashes = texts.NewList()
     .Ok(false)
 }

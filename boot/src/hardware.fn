@@ -2,10 +2,11 @@ package bootkit
 
 import std.parse
 import std.text
+import texts
 
 // Names the graphics chips of this machine a driver bundle may target, out
 // of `nvidia` and `amd`, as the PCI bus under a sysfs root reports them.
-fn DetectGPUChips(sysfsRoot String) Names {
+fn DetectGPUChips(sysfsRoot String) texts.List {
     var root = "/sys"
     if sysfsRoot != "" {
         root = text.Copy(sysfsRoot)
@@ -37,7 +38,7 @@ fn DetectGPUChips(sysfsRoot String) Names {
             }
         }
     }
-    var out = NoNames()
+    var out = texts.NewList()
     if nvidia {
         out.Append("nvidia")
     }
@@ -61,8 +62,8 @@ fn versionBreak(code u64) bool {
 }
 
 // Splits a kernel release at dots, dashes and underscores.
-fn versionParts(value String) Names {
-    var out = NoNames()
+fn versionParts(value String) texts.List {
+    var out = texts.NewList()
     const size = text.ByteLen(value)
     var start u64 = 0
     var index u64 = 0
@@ -125,8 +126,8 @@ fn gpuChip(name String) bool {
 }
 
 // Reads the names of the optional bundles the owner asked for, one a line.
-fn OptedIn(path String) Names {
-    var out = NoNames()
+fn OptedIn(path String) texts.List {
+    var out = texts.NewList()
     const content = readText(path, 65536)
     match content {
         None: {}
@@ -157,13 +158,13 @@ fn OptInPath() String {
 methods FirmwareSpec {
     // Reports whether the bundle is installed without being asked for, or
     // was asked for.
-    fn Wanted(self, opted Names) bool {
+    fn Wanted(self, opted texts.List) bool {
         !self.OptIn || opted.Contains(self.Name)
     }
 
     // Reports whether the bundle fits the graphics chips and the kernel of
     // a machine. A bundle that names no graphics chip fits any.
-    fn MatchesHardware(self, chips Names, kernel String) bool {
+    fn MatchesHardware(self, chips texts.List, kernel String) bool {
         var needs = false
         var hit = false
         var index = 0
@@ -195,10 +196,10 @@ methods FirmwareSpec {
     }
 }
 
-fn strands(manifest Manifest, chip String, opted Names, target String) bool {
+fn strands(manifest Manifest, chip String, opted texts.List, target String) bool {
     var offers = false
     var matches = false
-    var only = NoNames()
+    var only = texts.NewList()
     only.Append(text.Copy(chip))
     var index = 0
     while index < manifest.Firmware.Len() {
@@ -223,8 +224,8 @@ fn strands(manifest Manifest, chip String, opted Names, target String) bool {
 // built for it for one of the machine's graphics chips.
 fn CoupledKernelCheck(
     manifest Manifest,
-    chips Names,
-    opted Names,
+    chips texts.List,
+    opted texts.List,
     running String
 ) Result<void, String> {
     const target = text.Copy(manifest.KernelRelease)

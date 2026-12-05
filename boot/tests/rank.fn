@@ -2,6 +2,7 @@ package bootkit
 
 import std.bytes
 import std.text
+import texts
 
 fn nextRoot() String {
     "1111111111111111111111111111111111111111111111111111111111111111"
@@ -11,8 +12,8 @@ fn activeRoot() String {
     "2222222222222222222222222222222222222222222222222222222222222222"
 }
 
-fn listOf(first String, second String) Names {
-    var names = NoNames()
+fn listOf(first String, second String) texts.List {
+    var names = texts.NewList()
     names.Append(text.Copy(first))
     if second != "" {
         names.Append(text.Copy(second))

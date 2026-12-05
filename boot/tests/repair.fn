@@ -2,6 +2,7 @@ package bootkit
 
 import std.fs
 import std.text
+import texts
 
 fn fsckOutput(name String) String {
     const content = fs.ReadTextSync("tests/testdata/fsck-f2fs-" + name + ".txt", 1048576) else {
@@ -51,8 +52,8 @@ test "damage that could cost files is left to the user" {
 
 // Replays recorded fsck outputs and remembers every call.
 struct scriptedRunner implements Runner {
-    outputs Names
-    calls Names
+    outputs texts.List
+    calls texts.List
 
     fn Run(&self, program String, arguments [String]) ranProgram {
         var call = text.Copy(program)
@@ -73,13 +74,13 @@ struct scriptedRunner implements Runner {
 }
 
 fn script(first String, second String, third String) scriptedRunner {
-    var outputs = NoNames()
+    var outputs = texts.NewList()
     outputs.Append(text.Copy(first))
     if second != "" {
         outputs.Append(text.Copy(second))
         outputs.Append(text.Copy(third))
     }
-    scriptedRunner { outputs = outputs calls = NoNames() }
+    scriptedRunner { outputs = outputs calls = texts.NewList() }
 }
 
 test "accounting damage is fixed and confirmed by a second check" {
@@ -117,7 +118,7 @@ test "a long output keeps both of its ends in the report" {
     const repair = Repair {
         Device = "/dev/vda2"
         Verdict = .Accounting
-        Failed = NoNames()
+        Failed = texts.NewList()
         Before = ""
         Fix = long
         After = ""

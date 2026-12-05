@@ -1,5 +1,7 @@
 package bootkit
 
+import texts
+
 fn phone() fakeDisk {
     var fake = newFake()
     fake.parts.Append(named("/dev/sda30", "sda", "persist"))
@@ -49,7 +51,7 @@ test "no data is mounted while the guard fails" {
 
 test "the guard starts over when new disks appear" {
     var fake = phone()
-    fake.guardScript = NoNames()
+    fake.guardScript = texts.NewList()
     fake.guardScript.Append("1")
     fake.guardScript.Append("2")
     fake.guardScript.Append("2")

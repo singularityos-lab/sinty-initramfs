@@ -8,6 +8,7 @@ import std.fs
 import std.json
 import std.parse
 import std.text
+import texts
 
 fn digits(value String, start u64, count u64) Option<u64> {
     const number = parse.U64(Slice(value, start, start + count)) else {
@@ -404,7 +405,7 @@ fn notVouched(wanted String) String {
 
 fn pickBundle($bundles own json.Array, wanted String) Result<FirmwareBundle, String> {
     var list = bundles
-    var seen = NoNames()
+    var seen = texts.NewList()
     var chosen Option<FirmwareBundle> = .None
     while list.Len() > 0 {
         const next = list.PopFront()

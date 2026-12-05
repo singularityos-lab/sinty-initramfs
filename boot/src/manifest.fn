@@ -3,6 +3,7 @@ package bootkit
 import std.bytes
 import std.json
 import std.text
+import texts
 
 // One kernel image built for a family of boards.
 struct KernelFamily {
@@ -99,11 +100,11 @@ struct FirmwareSpec {
     HashTreeHash String
     Version i64
     MinVersion i64
-    Chips Names
+    Chips texts.List
     KernelMin String
     KernelMax String
     OptIn bool
-    CriticalDevices Names
+    CriticalDevices texts.List
 
     fn Clone(self) FirmwareSpec {
         FirmwareSpec {
@@ -192,7 +193,7 @@ struct Manifest {
     ProductVersion String
     ProductBuild String
     RootFSURL String
-    RootFSParts Names
+    RootFSParts texts.List
     RootFSHash String
     RootFSVerityHash String
     RootFSHashTreeURL String
@@ -238,8 +239,8 @@ struct Manifest {
     }
 }
 
-fn takeNames(&object json.Object, key String) Names {
-    var out = NoNames()
+fn takeNames(&object json.Object, key String) texts.List {
+    var out = texts.NewList()
     const value = object.Take(key)
     match value {
         None: {}
@@ -377,17 +378,17 @@ fn takeFirmware(&object json.Object) FirmwareSpecs {
         HashTreeHash = takeText(&object, "firmware_hashtree_hash")
         Version = takeInteger(&object, "firmware_version")
         MinVersion = takeInteger(&object, "firmware_min_version")
-        Chips = NoNames()
+        Chips = texts.NewList()
         KernelMin = ""
         KernelMax = ""
         OptIn = false
-        CriticalDevices = NoNames()
+        CriticalDevices = texts.NewList()
     })
     out
 }
 
 fn checkFirmware(specs FirmwareSpecs) Result<void, String> {
-    var seen = NoNames()
+    var seen = texts.NewList()
     var index = 0
     while index < specs.Len() {
         const entry = specs.At(index)

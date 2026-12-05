@@ -5,6 +5,7 @@ import std.fs
 import std.io
 import std.parse
 import std.text
+import texts
 
 // Writes one line of init diagnostics to standard error.
 fn Logf(message String) void {
@@ -129,16 +130,7 @@ fn readTrimmed(path String, limit u64) Option<String> {
 
 // Drops ASCII white space from both ends.
 fn Trim(value String) String {
-    const size = text.ByteLen(value)
-    var start u64 = 0
-    while start < size && blank(ByteAt(value, start)) {
-        start += 1
-    }
-    var end = size
-    while end > start && blank(ByteAt(value, end - 1)) {
-        end -= 1
-    }
-    Slice(value, start, end)
+    texts.Trim(value)
 }
 
 fn PathExists(path String) bool {
@@ -370,28 +362,13 @@ fn MountedFS(path String) String {
         while end < size && ByteAt(content, end) != 10 {
             end += 1
         }
-        var reader = wordsOf(Slice(content, position, end))
-        discard reader.Next()
-        const target = reader.Next()
-        const found = reader.Next()
-        match found {
-            None: {}
-            Some(value): {
-                if optionText(target) == path {
-                    kind = text.Copy(value)
-                }
-            }
+        const fields = texts.Fields(Slice(content, position, end))
+        if fields.Len() >= 3 && fields.Is(1, path) {
+            kind = text.Copy(fields.At(2))
         }
         position = end + 1
     }
     kind
-}
-
-fn optionText(value Option<String>) String {
-    match value {
-        None: ""
-        Some(found): text.Copy(found)
-    }
 }
 
 // Names the data file system of a device, `f2fs` or `ext4`, or nothing.

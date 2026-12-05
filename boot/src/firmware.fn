@@ -7,6 +7,7 @@ import std.fs
 import std.parse
 import std.text
 import std.time
+import texts
 
 // Where sysfs lists the PCI devices of the machine.
 fn PCIDevices() String {
@@ -29,8 +30,8 @@ fn readText(path String, limit u64) Option<String> {
     .Some(content)
 }
 
-fn subdirectories(root String) Names {
-    var out = NoNames()
+fn subdirectories(root String) texts.List {
+    var out = texts.NewList()
     const names = ChildNames(root).Sorted()
     var index = 0
     while index < names.Len() {
@@ -47,17 +48,12 @@ fn subdirectories(root String) Names {
 }
 
 // Lists the bundle directories of a firmware directory, in name order.
-fn bundleDirs(root String) Names {
+fn bundleDirs(root String) texts.List {
     subdirectories(root)
 }
 
-fn fieldList(value String) Names {
-    var out = NoNames()
-    var reader = wordsOf(value)
-    for word in reader {
-        out.Append(text.Copy(word))
-    }
-    out
+fn fieldList(value String) texts.List {
+    texts.Fields(value)
 }
 
 // Reports whether a bundle is meant for a PCI vendor of this machine. A
@@ -67,7 +63,7 @@ fn pciWanted(path String, devices String) bool {
     match listed {
         None: true
         Some(content): {
-            var present = NoNames()
+            var present = texts.NewList()
             const entries = ChildNames(devices)
             var index = 0
             while index < entries.Len() {
@@ -199,7 +195,7 @@ fn readABI(path String) kernelABI {
 // Identifies the set of PCI devices of this machine, or nothing when it has
 // none.
 fn machinePrint(devices String) String {
-    var ids = NoNames()
+    var ids = texts.NewList()
     const entries = ChildNames(devices)
     var index = 0
     while index < entries.Len() {
@@ -239,10 +235,10 @@ fn machinePrint(devices String) String {
 // Which bundles this machine does not need, by name and verity hash.
 struct firmwareChoice {
     path String
-    skipNames Names
-    skipHashes Names
-    keepNames Names
-    keepHashes Names
+    skipNames texts.List
+    skipHashes texts.List
+    keepNames texts.List
+    keepHashes texts.List
 
     // Returns the hash remembered for a bundle to skip, or nothing.
     fn skipped(self, name String) String {
@@ -302,10 +298,10 @@ struct firmwareChoice {
 fn loadChoice(directory String, devices String) firmwareChoice {
     var choice = firmwareChoice {
         path = ""
-        skipNames = NoNames()
-        skipHashes = NoNames()
-        keepNames = NoNames()
-        keepHashes = NoNames()
+        skipNames = texts.NewList()
+        skipHashes = texts.NewList()
+        keepNames = texts.NewList()
+        keepHashes = texts.NewList()
     }
     const id = machinePrint(devices)
     if id == "" return choice

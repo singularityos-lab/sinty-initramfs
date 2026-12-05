@@ -6,6 +6,7 @@ import std.fs
 import std.json
 import std.parse
 import std.text
+import texts
 
 // What the deployment record says about the root file system slots.
 struct RootSlots {
@@ -212,7 +213,7 @@ struct Deployment {
     Recovery RecoverySlot
     Security SecurityState
     AntiRollback RollbackCounter
-    OrphanHomes Names
+    OrphanHomes texts.List
     // Tells that the record carried no list of orphan homes.
     NoOrphanHomes bool
     RecoveryEntry String
@@ -397,7 +398,7 @@ fn ParseDeployment(source String) Option<Deployment> {
                     CounterValue = takeInteger(&counter, "counter_value")
                     LastUpdated = takeText(&counter, "last_updated")
                 }
-                OrphanHomes = NoNames()
+                OrphanHomes = texts.NewList()
                 NoOrphanHomes = true
                 RecoveryEntry = takeText(&root, "recovery_entry")
                 Meta = RecordMeta {

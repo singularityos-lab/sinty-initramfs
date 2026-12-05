@@ -1,6 +1,7 @@
 package bootkit
 
 import std.fs
+import texts
 
 test "records of the init wait in the EFI variable" {
     const directory = fs.CreateTempDirectory("/work/osbuild/tmp", "sealed-") else {
@@ -9,7 +10,7 @@ test "records of the init wait in the EFI variable" {
     const repair = Repair {
         Device = "/dev/vda2"
         Verdict = .NeedsUser
-        Failed = NoNames()
+        Failed = texts.NewList()
         Before = ""
         Fix = ""
         After = ""

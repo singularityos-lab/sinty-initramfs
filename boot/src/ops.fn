@@ -3,6 +3,7 @@ package bootkit
 import linux
 import std.fs
 import std.text
+import texts
 
 fn mounts(source String, target String, kind String, flags u64, data String) bool {
     const mounted = linux.Mount(source, target, kind, flags, data)
@@ -136,9 +137,9 @@ struct SystemOps implements Ops {
         }
     }
 
-    fn Files(&self, directory String, prefix String, suffix String) Names {
+    fn Files(&self, directory String, prefix String, suffix String) texts.List {
         const children = ChildNames(directory).Sorted()
-        var out = NoNames()
+        var out = texts.NewList()
         var index = 0
         while index < children.Len() {
             const name = children.At(index)
