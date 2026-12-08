@@ -345,16 +345,16 @@ methods state {
         const savedESP = saveToESP("SINTYRESCUE.txt", content)
         const dataBroken = !diagnosis.RollbackHelps && dataFault(diagnosis.Code)
         if dataBroken && requestRecovery(diagnosis) {
-            restartInto("Sinty OS could not start: " + diagnosis.Cause + ".")
+            restartInto("Sinty OS failed to start: " + diagnosis.Cause + ".")
         }
         if diagnosis.RollbackHelps && spendTrial() {
-            announce("The update could not start. Restarting into the previous system...")
+            announce("The update failed to start. Restarting the previous system...")
             restart()
         }
         if !self.unlocked && requestRecovery(diagnosis) {
-            restartInto("Sinty OS could not start: " + diagnosis.Cause + ".")
+            restartInto("Sinty OS failed to start: " + diagnosis.Cause + ".")
         }
-        var where = "Diagnostics could not be saved."
+        var where = "Couldn't save diagnostics."
         if savedESP {
             where = "Diagnostics saved to the ESP as EFI/atom/state/SINTYRESCUE.txt."
         }
@@ -506,12 +506,12 @@ methods state {
 fn repairMessage(repair bootkit.Repair) String {
     if repair.Fixed return "The data partition was repaired. Starting Sinty OS."
     match repair.Verdict {
-        Accounting: "The data partition could not be repaired."
+        Accounting: "Couldn't repair the data partition."
         NeedsUser: {
             "The data partition needs a repair that could remove files. Nothing was changed."
         }
         Unrepairable: {
-            "The data partition has no valid file system records left. It cannot be repaired."
+            "The data partition has no valid file system records left and cannot be repaired."
         }
         Clean: "The check found no damage on the data partition."
     }
