@@ -1,0 +1,64 @@
+package sinty.initramfs
+
+import bootkit
+import linux
+import std.fs
+
+fn trialUser() i64 { 1000 }
+
+fn trialLogin() String {
+    "[terminal]\nvt = 1\n\n" +
+        "[default_session]\ncommand = \"/usr/libexec/sinty-logind greeter-client\"\nuser = \"greeter\"\n\n" +
+        "[initial_session]\ncommand = \"/usr/libexec/sinty-logind desktop\"\nuser = \"sinty\"\n"
+}
+
+// The account of a trial has no password, so nothing may ask for one.
+fn trialSettings() String {
+    "[org/gnome/desktop/screensaver]\nlock-enabled=false\n\n" +
+        "[org/gnome/desktop/lockdown]\ndisable-lock-screen=true\n\n" +
+        "[org/gnome/desktop/session]\nidle-delay=uint32 0\n"
+}
+
+fn trialFile(path String, content String) void {
+    if bootkit.WritesText(path, content) return
+    bootkit.Logf("trial: cannot write " + path)
+}
+
+fn trialDirectory(path String) void {
+    match fs.CreateDirectory(path) {
+        Ok: {}
+        Err(_): {}
+    }
+}
+
+fn homeDirectory(path String) void {
+    trialDirectory(path)
+    match linux.ChangeOwner(path, trialUser(), trialUser()) {
+        Ok: {}
+        Err(_): bootkit.Logf("trial: cannot give away " + path)
+    }
+}
+
+// Opens the desktop of a live system as an account that lives in memory,
+// instead of the installer.
+fn PrepareTrial(root String) void {
+    trialDirectory(root + "/etc/greetd")
+    trialFile(root + "/etc/greetd/config.toml", trialLogin())
+    trialFile(root + "/var/.atom-var", "")
+    trialDirectory(root + "/var/lib")
+    trialDirectory(root + "/var/lib/sinty")
+    trialFile(root + "/var/lib/sinty/.oobe-done", "")
+    trialDirectory(root + "/home")
+    const home = root + "/home/sinty"
+    homeDirectory(home)
+    homeDirectory(home + "/.config")
+    homeDirectory(home + "/.config/glib-2.0")
+    homeDirectory(home + "/.config/glib-2.0/settings")
+    const settings = home + "/.config/glib-2.0/settings/keyfile"
+    trialFile(settings, trialSettings())
+    match linux.ChangeOwner(settings, trialUser(), trialUser()) {
+        Ok: {}
+        Err(_): bootkit.Logf("trial: cannot give away the settings")
+    }
+    bootkit.Logf("trial: the desktop opens in memory")
+}

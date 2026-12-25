@@ -674,6 +674,9 @@ fn main(args [String]) i32 {
     if installed {
         boot.restoreFirstBoot()
     }
+    if boot.cmdline.Has("sing.live") && boot.cmdline.Has("sing.try") {
+        PrepareTrial(bootkit.NewRoot())
+    }
     const committed = bootkit.CommitAnchorBoot(boot.media)
     match committed {
         Ok: {}

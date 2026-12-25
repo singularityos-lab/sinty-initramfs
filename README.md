@@ -19,6 +19,7 @@ does the boot.
 ## What it adds
 
 - **The SintyOS command line:** `sing.roothash=`, `sing.live`,
+  `sing.try` (with `sing.live`: opens the desktop in memory instead of the installer),
   `sing.portable` (portable roots on the partitions named `sing-portable-root`
   and `sing-portable-hash`), `init=` and `sinit.debug`, which is passed on to
   sinit.
