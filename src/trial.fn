@@ -48,6 +48,7 @@ fn PrepareTrial(root String) void {
     trialDirectory(root + "/var/lib")
     trialDirectory(root + "/var/lib/sinty")
     trialFile(root + "/var/lib/sinty/.oobe-done", "")
+    trialFile(root + "/var/lib/sinty/.trial", "")
     trialDirectory(root + "/home")
     const home = root + "/home/sinty"
     homeDirectory(home)
